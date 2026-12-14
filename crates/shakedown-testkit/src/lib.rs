@@ -1,6 +1,11 @@
 //! Test helpers. The main one is a fake OpenAI-compatible engine server whose
 //! speed, chunking and failures are set per test, so adapters and the load
-//! generator can be checked without a GPU or a model.
+//! generator can be checked without a GPU or a model. [`FileServer`] stands in
+//! for download hosts.
+
+mod files;
+
+pub use files::FileServer;
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
@@ -169,7 +174,21 @@ fn router(shared: Arc<Shared>) -> Router {
         .route("/v1/models", get(models))
         .route("/v1/chat/completions", post(chat))
         .route("/v1/completions", post(completion))
+        .route("/tokenize", post(tokenize))
         .with_state(shared)
+}
+
+#[derive(Debug, Deserialize)]
+struct TokenizeRequest {
+    #[serde(default)]
+    content: String,
+}
+
+/// llama.cpp's `/tokenize`: one fake token per whitespace-separated word,
+/// matching how completions count prompt tokens.
+async fn tokenize(body: axum::Json<TokenizeRequest>) -> Response {
+    let tokens: Vec<usize> = (0..body.content.split_whitespace().count()).collect();
+    axum::Json(json!({"tokens": tokens})).into_response()
 }
 
 async fn health(State(shared): State<Arc<Shared>>) -> Response {

@@ -44,7 +44,11 @@ fn catalog_schema_matches_committed_file() {
 #[test]
 fn resolved_presets_match_golden_files() {
     let catalog = Catalog::builtin().unwrap();
-    let profiles = [None, Some("apple-silicon-32gb")];
+    let profiles = [
+        None,
+        Some("m2-16gb-macbook-air"),
+        Some("apple-silicon-32gb"),
+    ];
     for preset in PresetName::ALL {
         for profile in profiles {
             let input = ResolveInput {

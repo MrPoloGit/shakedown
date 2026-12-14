@@ -1,13 +1,16 @@
-//! Model catalogue and suites. Downloader and cache arrive in phase 1.
+//! Model catalogue and suites, plus the downloader and the owned-file cache.
+
+pub mod cache;
+pub mod download;
 
 use std::collections::HashSet;
 
-use crate::core::{Bytes, Quant};
+use crate::core::{Bytes, ModelFormat, Quant};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-const BUILTIN_CATALOG: &str = include_str!("../suites/catalog.yaml");
+const BUILTIN_CATALOG: &str = include_str!("../../suites/catalog.yaml");
 
 /// Prefix that marks a suite reference in a model list, e.g. `suite/quick`.
 pub const SUITE_PREFIX: &str = "suite/";
@@ -52,6 +55,35 @@ pub struct ModelEntry {
     /// Active parameters per token for MoE models, in billions; absent for dense models.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_params_b: Option<f64>,
+    /// Transformer layers; with `kv_heads` and `head_dim` sets KV cache size.
+    pub layers: u32,
+    /// Key/value heads per layer (fewer than query heads with grouped-query attention).
+    pub kv_heads: u32,
+    /// Dimension of each attention head.
+    pub head_dim: u32,
+    /// Where to download each format and quantization.
+    #[serde(default)]
+    pub sources: Vec<ModelSource>,
+}
+
+/// One downloadable file for a model, pinned to a repo revision.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ModelSource {
+    /// Weight format.
+    pub format: ModelFormat,
+    /// Quantization this file provides.
+    pub quant: Quant,
+    /// Hugging Face repo, e.g. `Qwen/Qwen3-8B-GGUF`.
+    pub repo: String,
+    /// Full commit hash, so the file never changes under us.
+    pub revision: String,
+    /// File name in the repo.
+    pub file: String,
+    /// Exact size in bytes.
+    pub size_bytes: u64,
+    /// SHA-256 of the file, lower-case hex.
+    pub sha256: String,
 }
 
 impl ModelEntry {
@@ -64,6 +96,33 @@ impl ModelEntry {
     pub fn is_moe(&self) -> bool {
         self.active_params_b.is_some()
     }
+
+    /// Parameters read per generated token, in billions.
+    pub fn active_params(&self) -> f64 {
+        self.active_params_b.unwrap_or(self.params_b)
+    }
+
+    /// KV cache bytes per token of context, at 16-bit cache precision.
+    pub fn kv_bytes_per_token(&self) -> u64 {
+        2 * u64::from(self.layers) * u64::from(self.kv_heads) * u64::from(self.head_dim) * 2
+    }
+
+    /// The pinned file for a format and quantization, if the catalogue has one.
+    pub fn source(&self, format: ModelFormat, quant: Quant) -> Option<&ModelSource> {
+        self.sources
+            .iter()
+            .find(|s| s.format == format && s.quant == quant)
+    }
+
+    /// Weight size: exact when a source exists, otherwise estimated from parameters.
+    pub fn weights(&self, format: ModelFormat, quant: Quant) -> Bytes {
+        self.source(format, quant)
+            .map_or_else(|| self.weight_size(quant), |s| Bytes(s.size_bytes))
+    }
+}
+
+fn is_hex(text: &str, len: usize) -> bool {
+    text.len() == len && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// A named list of models.
@@ -116,6 +175,13 @@ impl Catalog {
                     model.name
                 )));
             }
+            if model.layers == 0 || model.kv_heads == 0 || model.head_dim == 0 {
+                return Err(ModelsError::Invalid(format!(
+                    "model `{}` needs layers, kv_heads and head_dim above zero",
+                    model.name
+                )));
+            }
+            validate_sources(model)?;
         }
         for suite in &self.suites {
             for name in &suite.models {
@@ -165,6 +231,31 @@ impl Catalog {
         }
         Ok(out)
     }
+}
+
+fn validate_sources(model: &ModelEntry) -> Result<(), ModelsError> {
+    let mut seen = HashSet::new();
+    for source in &model.sources {
+        let bad = |what: &str| {
+            ModelsError::Invalid(format!(
+                "model `{}`, file `{}`: {what}",
+                model.name, source.file
+            ))
+        };
+        if !seen.insert((source.format, source.quant)) {
+            return Err(bad("two sources for the same format and quant"));
+        }
+        if !is_hex(&source.revision, 40) {
+            return Err(bad("revision must be a full 40-character commit hash"));
+        }
+        if !is_hex(&source.sha256, 64) {
+            return Err(bad("sha256 must be 64 lower-case hex characters"));
+        }
+        if source.file.contains("..") || source.file.starts_with('/') || source.size_bytes == 0 {
+            return Err(bad("file must be a plain relative name with a size"));
+        }
+    }
+    Ok(())
 }
 
 fn join<'a>(names: impl Iterator<Item = &'a str>) -> String {
@@ -231,6 +322,35 @@ mod tests {
             Bytes::from_gb(8.2 * 4.5 / 8.0)
         );
         assert!(model.weight_size(Quant::Bits8) > model.weight_size(Quant::Bits4));
+    }
+
+    #[test]
+    fn every_quick_model_has_a_pinned_4bit_gguf() {
+        let catalog = Catalog::builtin().unwrap();
+        for name in &catalog.suite("quick").unwrap().models {
+            let model = catalog.model(name).unwrap();
+            assert!(
+                model.source(ModelFormat::Gguf, Quant::Bits4).is_some(),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn kv_cache_size_follows_the_architecture() {
+        let catalog = Catalog::builtin().unwrap();
+        // 2 (K and V) x 36 layers x 8 heads x 128 dims x 2 bytes.
+        assert_eq!(
+            catalog.model("qwen3-8b").unwrap().kv_bytes_per_token(),
+            147_456
+        );
+    }
+
+    #[test]
+    fn rejects_unpinned_sources() {
+        let yaml = "models:\n  - {name: m, family: f, params_b: 1, layers: 1, kv_heads: 1, head_dim: 1,\n     sources: [{format: gguf, quant: 4bit, repo: r, revision: main, file: m.gguf,\n                size_bytes: 1, sha256: x}]}\nsuites: []\n";
+        let err = Catalog::from_yaml(yaml).unwrap_err().to_string();
+        assert!(err.contains("full 40-character commit"), "{err}");
     }
 
     #[test]

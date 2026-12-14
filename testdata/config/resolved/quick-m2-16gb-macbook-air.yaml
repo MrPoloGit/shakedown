@@ -1,0 +1,39 @@
+schema_version: 1
+sources:
+- builtin:base
+- preset:quick
+- profile:m2-16gb-macbook-air
+- cli
+preset: quick
+profile: m2-16gb-macbook-air
+hosts: []
+defaults:
+  engines:
+  - mlx
+  - llama.cpp
+  - ollama
+  models:
+  - qwen3-1.7b
+  - qwen3-8b
+  - qwen3-30b-a3b
+  quant: 4bit
+  context: 4k
+  concurrency: 1
+  topology: single-device
+vary:
+  quant: []
+  context:
+  - 16k
+  concurrency: []
+  topology: []
+mode: one-at-a-time
+exclude:
+- model: qwen3-30b-a3b
+- model: qwen3-32b
+- model: gpt-oss-20b
+- model: gpt-oss-120b
+only: []
+limits:
+  time: 45m
+  disk: 60GB
+  per_run_timeout: 10m

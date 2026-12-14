@@ -250,7 +250,12 @@ mod tests {
     #[test]
     fn counts_match_formula_for_every_preset_profile_and_mode() {
         for preset in PresetName::ALL {
-            for profile in [None, Some("apple-silicon-32gb".to_owned())] {
+            for profile in [
+                None,
+                Some("m2-16gb-macbook-air"),
+                Some("apple-silicon-32gb"),
+            ] {
+                let profile = profile.map(str::to_owned);
                 for mode in Mode::ALL {
                     let cli = ConfigFile {
                         preset: Some(preset),

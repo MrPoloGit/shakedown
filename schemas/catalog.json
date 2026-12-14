@@ -41,6 +41,24 @@
           "description": "Model family, e.g. `qwen3`.",
           "type": "string"
         },
+        "head_dim": {
+          "description": "Dimension of each attention head.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "kv_heads": {
+          "description": "Key/value heads per layer (fewer than query heads with grouped-query attention).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "layers": {
+          "description": "Transformer layers; with `kv_heads` and `head_dim` sets KV cache size.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "name": {
           "description": "Logical name used in configs, e.g. `qwen3-8b`.",
           "type": "string"
@@ -49,13 +67,110 @@
           "description": "Total parameters, in billions.",
           "type": "number",
           "format": "double"
+        },
+        "sources": {
+          "description": "Where to download each format and quantization.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ModelSource"
+          }
         }
       },
       "additionalProperties": false,
       "required": [
         "name",
         "family",
-        "params_b"
+        "params_b",
+        "layers",
+        "kv_heads",
+        "head_dim"
+      ]
+    },
+    "ModelFormat": {
+      "description": "On-disk weight format. Several engines may share one download.",
+      "oneOf": [
+        {
+          "description": "GGUF files (llama.cpp, Ollama, LM Studio).",
+          "type": "string",
+          "const": "gguf"
+        },
+        {
+          "description": "MLX safetensors.",
+          "type": "string",
+          "const": "mlx"
+        },
+        {
+          "description": "Hugging Face safetensors checkpoints (vLLM, SGLang, ...).",
+          "type": "string",
+          "const": "safetensors"
+        }
+      ]
+    },
+    "ModelSource": {
+      "description": "One downloadable file for a model, pinned to a repo revision.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "File name in the repo.",
+          "type": "string"
+        },
+        "format": {
+          "description": "Weight format.",
+          "$ref": "#/$defs/ModelFormat"
+        },
+        "quant": {
+          "description": "Quantization this file provides.",
+          "$ref": "#/$defs/Quant"
+        },
+        "repo": {
+          "description": "Hugging Face repo, e.g. `Qwen/Qwen3-8B-GGUF`.",
+          "type": "string"
+        },
+        "revision": {
+          "description": "Full commit hash, so the file never changes under us.",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "SHA-256 of the file, lower-case hex.",
+          "type": "string"
+        },
+        "size_bytes": {
+          "description": "Exact size in bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "quant",
+        "repo",
+        "revision",
+        "file",
+        "size_bytes",
+        "sha256"
+      ]
+    },
+    "Quant": {
+      "description": "Weight quantization level, named by nominal bits.",
+      "oneOf": [
+        {
+          "description": "About 4 bits per weight (Q4_K_M, MLX 4-bit, ...).",
+          "type": "string",
+          "const": "4bit"
+        },
+        {
+          "description": "About 8 bits per weight (Q8_0, MLX 8-bit, FP8).",
+          "type": "string",
+          "const": "8bit"
+        },
+        {
+          "description": "Unquantized 16-bit weights (FP16/BF16).",
+          "type": "string",
+          "const": "16bit"
+        }
       ]
     },
     "Suite": {

@@ -1,5 +1,5 @@
-//! Size and time estimates for planning. The dummy estimator is a stand-in
-//! until phase 1 brings measured probes and the predictor.
+//! Size and time estimates for planning. The dummy estimator is the fallback;
+//! `predict::PredictingEstimator` uses probes and calibration.
 
 use crate::core::{Bytes, Millis, ModelFormat, Quant, RunSpec};
 use crate::models::ModelEntry;
@@ -35,6 +35,10 @@ pub trait Estimator {
     fn download_time(&self, size: Bytes) -> Millis;
     /// Time for one run: load, warmup, measured repeats, sanity check, teardown.
     fn run_time(&self, model: &ModelEntry, run: &RunSpec) -> Millis;
+    /// True when estimates come from measured probes rather than fixed guesses.
+    fn is_measured(&self) -> bool {
+        false
+    }
 }
 
 /// Fixed-rate guesses. Clearly labelled as dummy in all output.
@@ -60,7 +64,7 @@ impl Default for DummyEstimator {
 
 impl Estimator for DummyEstimator {
     fn download_size(&self, model: &ModelEntry, key: &DownloadKey) -> Bytes {
-        model.weight_size(key.quant)
+        model.weights(key.format, key.quant)
     }
 
     fn download_time(&self, size: Bytes) -> Millis {

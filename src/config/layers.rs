@@ -17,10 +17,16 @@ const PRESETS: [(PresetName, &str); 3] = [
         include_str!("../../presets/exhaustive.yaml"),
     ),
 ];
-const PROFILES: [(&str, &str); 1] = [(
-    "apple-silicon-32gb",
-    include_str!("../../profiles/apple-silicon-32gb.yaml"),
-)];
+const PROFILES: [(&str, &str); 2] = [
+    (
+        "m2-16gb-macbook-air",
+        include_str!("../../profiles/m2-16gb-macbook-air.yaml"),
+    ),
+    (
+        "apple-silicon-32gb",
+        include_str!("../../profiles/apple-silicon-32gb.yaml"),
+    ),
+];
 
 /// A config layer plus a label saying where it came from, for errors and records.
 #[derive(Debug, Clone, PartialEq)]

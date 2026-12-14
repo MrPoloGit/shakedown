@@ -1,0 +1,15 @@
+hw.model: Mac14,2
+machdep.cpu.brand_string: Apple M2
+hw.memsize: 17179869184
+hw.ncpu: 8
+hw.perflevel0.physicalcpu: 4
+hw.perflevel1.physicalcpu: 4
+iogpu.wired_limit_mb: 0
+kern.osproductversion: 26.4.1
+kern.osversion: 25E253
+kern.memorystatus_vm_pressure_level: 2
+vm.swapusage: total = 23552.00M  used = 22165.94M  free = 1386.06M  (encrypted)
+hw.target: J413AP
+hw.memsize_usable: 16579608576
+kern.ostype: Darwin
+kern.osrelease: 25.4.0

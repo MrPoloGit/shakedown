@@ -1,5 +1,6 @@
 //! The `shakedown` command.
 
+mod commands;
 mod render;
 
 use std::path::PathBuf;
@@ -10,7 +11,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use shakedown::config::flags::{parse_filter, parse_vary};
 use shakedown::config::{ConfigFile, Mode, PresetName, ResolveInput, ResolvedConfig};
 use shakedown::models::Catalog;
-use shakedown::plan::{DummyEstimator, build_plan};
+use shakedown::plan::build_plan;
 
 /// Point it at your hardware, pick a suite, come back to a full report.
 #[derive(Debug, Parser)]
@@ -38,14 +39,46 @@ enum Command {
         #[command(subcommand)]
         command: ConfigCommand,
     },
-    /// Find machines, GPUs, memory, SSDs and links (phase 1).
-    Discover,
-    /// Measure bandwidth, compute, SSD and interconnect (phase 1).
-    Probe,
-    /// Download, launch, measure and clean up; resumable (phase 1).
-    Run,
-    /// Compare setups and export HTML, JSON or CSV (phase 1).
-    Report,
+    /// Show this machine: chip, memory, GPU memory limit, drive.
+    Discover {
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+    },
+    /// Measure memory bandwidth, GPU compute and SSD speed (cached per machine).
+    Probe {
+        /// Bigger buffers and more repeats; takes a few minutes.
+        #[arg(long)]
+        thorough: bool,
+        /// Measure again even if results are cached.
+        #[arg(long)]
+        force: bool,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+    },
+    /// Download, launch, measure and clean up every run; resumes where it stopped.
+    Run {
+        #[command(flatten)]
+        config: ConfigArgs,
+        /// Run finished runs again too.
+        #[arg(long)]
+        force: bool,
+        /// Don't write the report at the end.
+        #[arg(long)]
+        no_report: bool,
+    },
+    /// Write the HTML report and JSON/CSV exports for the latest plan.
+    Report {
+        /// Plan number (default: latest).
+        #[arg(long)]
+        plan: Option<i64>,
+    },
+    /// Show a run's prediction, inputs, status history and results.
+    Explain {
+        /// Run ID, as shown by `plan` and `run`.
+        run_id: String,
+    },
     /// Upload a signed result bundle, opt-in (phase 6).
     Share,
 }
@@ -62,34 +95,34 @@ enum ConfigCommand {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-enum Format {
+pub(crate) enum Format {
     Text,
     Json,
 }
 
-#[derive(Debug, Args)]
-struct ConfigArgs {
+#[derive(Debug, Default, Args)]
+pub(crate) struct ConfigArgs {
     /// Config file (YAML).
     #[arg(long, short)]
-    config: Option<PathBuf>,
+    pub(crate) config: Option<PathBuf>,
     /// Preset: quick, standard or exhaustive.
     #[arg(long, value_parser = parse_preset)]
-    preset: Option<PresetName>,
+    pub(crate) preset: Option<PresetName>,
     /// Hardware profile, e.g. apple-silicon-32gb.
     #[arg(long)]
-    profile: Option<String>,
+    pub(crate) profile: Option<String>,
     /// How varied values combine: defaults, one-at-a-time or grid.
     #[arg(long, value_parser = parse_mode)]
-    mode: Option<Mode>,
+    pub(crate) mode: Option<Mode>,
     /// Values to try for one axis, e.g. `context=4k,16k`. Repeatable.
     #[arg(long, value_name = "AXIS=V1,V2")]
-    vary: Vec<String>,
+    pub(crate) vary: Vec<String>,
     /// Keep only runs matching all pairs, e.g. `engine=mlx,context=4k`. Repeatable (OR).
     #[arg(long, value_name = "AXIS=V,...")]
-    only: Vec<String>,
+    pub(crate) only: Vec<String>,
     /// Drop runs matching all pairs, e.g. `engine=ollama`. Repeatable.
     #[arg(long, value_name = "AXIS=V,...")]
-    exclude: Vec<String>,
+    pub(crate) exclude: Vec<String>,
 }
 
 fn parse_preset(text: &str) -> Result<PresetName, String> {
@@ -106,8 +139,9 @@ fn parse_mode(text: &str) -> Result<Mode, String> {
         .ok_or_else(|| "expected defaults, one-at-a-time or grid".to_owned())
 }
 
-fn main() -> ExitCode {
-    match run(Cli::parse()) {
+#[tokio::main]
+async fn main() -> ExitCode {
+    match run(Cli::parse()).await {
         Ok(code) => code,
         Err(err) => {
             eprintln!("error: {err:#}");
@@ -116,11 +150,11 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(cli: Cli) -> anyhow::Result<ExitCode> {
+async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
     let Some(command) = cli.command else {
-        eprintln!("The full pipeline (discover → probe → plan → run → report) arrives in phase 1.");
-        eprintln!("For now, try `shakedown plan` or `shakedown --help`.");
-        return Ok(ExitCode::from(2));
+        // Bare `shakedown`: discover, probe if needed, plan, run, report.
+        commands::run(&ConfigArgs::default(), false, false).await?;
+        return Ok(ExitCode::SUCCESS);
     };
     match command {
         Command::Plan {
@@ -136,11 +170,24 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Command::Config {
             command: ConfigCommand::Resolve { config },
         } => {
-            let resolved = resolve(&config)?.config;
+            let resolved = resolve(&config, detected_profile())?.config;
             print!("{}", resolved.to_yaml().context("writing resolved config")?);
         }
-        Command::Discover | Command::Probe | Command::Run | Command::Report | Command::Share => {
-            eprintln!("Not available yet; the help text says which phase brings it.");
+        Command::Discover { format } => commands::discover(format)?,
+        Command::Probe {
+            thorough,
+            force,
+            format,
+        } => commands::probe(thorough, force, format).await?,
+        Command::Run {
+            config,
+            force,
+            no_report,
+        } => commands::run(&config, force, no_report).await?,
+        Command::Report { plan } => commands::report(plan)?,
+        Command::Explain { run_id } => commands::explain(&run_id)?,
+        Command::Share => {
+            eprintln!("Sharing result bundles arrives in phase 6.");
             return Ok(ExitCode::from(2));
         }
     }
@@ -148,30 +195,42 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
 }
 
 fn plan(args: &ConfigArgs, format: Format, summary: bool) -> anyhow::Result<()> {
+    let discovery = commands::discovery_unless_disabled();
+    let profile = discovery.as_ref().and_then(|d| d.profile.clone());
     let Resolved {
         config,
         catalog,
         is_profile_auto,
-    } = resolve(args)?;
-    let plan = build_plan(&config, &catalog, &DummyEstimator::default())?;
+    } = resolve(args, profile)?;
+    let estimator = commands::estimator(discovery.as_ref());
+    let plan = build_plan(&config, &catalog, estimator.as_ref())?;
     match format {
         Format::Text => print!(
             "{}",
-            render::plan_text(&config, &plan, summary, is_profile_auto)
+            render::plan_text(
+                &config,
+                &plan,
+                summary,
+                is_profile_auto,
+                estimator.is_measured()
+            )
         ),
         Format::Json => println!("{}", render::plan_json(&config, &plan)?),
     }
     Ok(())
 }
 
-struct Resolved {
-    config: ResolvedConfig,
-    catalog: Catalog,
+pub(crate) struct Resolved {
+    pub(crate) config: ResolvedConfig,
+    pub(crate) catalog: Catalog,
     /// True when the profile came from hardware detection, not the user.
-    is_profile_auto: bool,
+    pub(crate) is_profile_auto: bool,
 }
 
-fn resolve(args: &ConfigArgs) -> anyhow::Result<Resolved> {
+pub(crate) fn resolve(
+    args: &ConfigArgs,
+    detected_profile: Option<String>,
+) -> anyhow::Result<Resolved> {
     let catalog = Catalog::builtin().context("loading built-in model catalogue")?;
     let file = args
         .config
@@ -201,7 +260,7 @@ fn resolve(args: &ConfigArgs) -> anyhow::Result<Resolved> {
     cli.exclude = (!exclude.is_empty()).then_some(exclude);
     let is_user_profile =
         cli.profile.is_some() || file.as_ref().is_some_and(|f| f.config.profile.is_some());
-    let detected_profile = detected_profile();
+    let detected_profile = detected_profile.filter(|_| !auto_profile_disabled());
     let is_profile_auto = !is_user_profile && detected_profile.is_some();
     let input = ResolveInput {
         file,
@@ -216,10 +275,12 @@ fn resolve(args: &ConfigArgs) -> anyhow::Result<Resolved> {
     })
 }
 
-/// Stand-in for discovery: Apple Silicon gets the Mac profile. Phase 1 reads
-/// real memory size and picks among profiles.
+/// Set in tests so output doesn't depend on the machine running them.
+pub(crate) fn auto_profile_disabled() -> bool {
+    std::env::var_os("SHAKEDOWN_NO_AUTO_PROFILE").is_some()
+}
+
+/// The profile discovery picks for this machine, if discovery works here.
 fn detected_profile() -> Option<String> {
-    let apple_silicon = cfg!(all(target_os = "macos", target_arch = "aarch64"));
-    let disabled = std::env::var_os("SHAKEDOWN_NO_AUTO_PROFILE").is_some();
-    (apple_silicon && !disabled).then(|| "apple-silicon-32gb".to_owned())
+    commands::discovery_unless_disabled().and_then(|d| d.profile)
 }

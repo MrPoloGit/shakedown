@@ -198,3 +198,18 @@ async fn lists_its_model() {
         .unwrap();
     assert_eq!(models["data"][0]["id"], shakedown_testkit::FAKE_MODEL);
 }
+
+#[tokio::test]
+async fn tokenize_counts_words_like_completions_do() {
+    let server = start(FakeConfig::default()).await;
+    let reply: Value = reqwest::Client::new()
+        .post(format!("{}/tokenize", server.base_url()))
+        .json(&serde_json::json!({"content": "one two  three\nfour"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(reply["tokens"].as_array().unwrap().len(), 4);
+}

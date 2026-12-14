@@ -1,4 +1,5 @@
-//! Phase 0 exit check: `shakedown plan` gives correct counts for every preset × mode.
+//! CLI checks: `shakedown plan` counts for every preset × mode, config errors,
+//! and commands that don't need a model.
 
 // Test helpers panic on purpose: a panic is the failure report.
 #![allow(clippy::unwrap_used)]
@@ -10,6 +11,11 @@ fn shakedown() -> Command {
     let mut cmd = Command::cargo_bin("shakedown").unwrap();
     // Keep results independent of the machine running the tests.
     cmd.env("SHAKEDOWN_NO_AUTO_PROFILE", "1");
+    // Never touch the real ~/.shakedown.
+    cmd.env(
+        "SHAKEDOWN_HOME",
+        std::env::temp_dir().join(format!("shakedown-cli-home-{}", std::process::id())),
+    );
     cmd
 }
 
@@ -91,7 +97,10 @@ fn text_plan_shows_counts_downloads_and_time() {
     );
     assert!(text.contains("Downloads  6 sets"), "{text}");
     assert!(text.contains("Time       ~"), "{text}");
-    assert!(text.contains("placeholder estimates"), "{text}");
+    assert!(
+        text.contains("rough guesses until `shakedown probe`"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -150,8 +159,28 @@ fn resolve_prints_every_value() {
 
 #[test]
 fn unimplemented_commands_exit_with_2() {
-    for cmd in ["discover", "probe", "run", "report", "share"] {
-        shakedown().arg(cmd).assert().code(2);
-    }
-    shakedown().assert().code(2);
+    shakedown().arg("share").assert().code(2);
+}
+
+#[test]
+fn report_without_plans_says_how_to_start() {
+    let out = shakedown().arg("report").output().unwrap();
+    assert!(!out.status.success());
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(err.contains("shakedown run"), "{err}");
+}
+
+#[test]
+fn sixteen_gb_profile_leaves_out_models_that_cannot_fit() {
+    let json = plan_json(&["--preset", "standard", "--profile", "m2-16gb-macbook-air"]);
+    let models: std::collections::BTreeSet<&str> = json["plan"]["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["spec"]["axes"]["model"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        models.into_iter().collect::<Vec<_>>(),
+        ["qwen3-1.7b", "qwen3-14b", "qwen3-4b", "qwen3-8b"]
+    );
 }

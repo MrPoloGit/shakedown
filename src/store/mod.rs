@@ -4,12 +4,15 @@
 
 use std::path::Path;
 
-use crate::core::{CoreError, Metrics, RunId, RunSpec, RunStatus};
+use crate::core::{CoreError, FailureReason, Metrics, RunId, RunSpec, RunStatus};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use thiserror::Error;
 
 /// Migrations in order. Never edit one after merge; add a new file instead.
-const MIGRATIONS: [&str; 1] = [include_str!("migrations/0001_init.sql")];
+const MIGRATIONS: [&str; 2] = [
+    include_str!("migrations/0001_init.sql"),
+    include_str!("migrations/0002_phase1.sql"),
+];
 
 /// Errors from the store.
 #[derive(Debug, Error)]
@@ -276,6 +279,215 @@ impl Store {
     }
 }
 
+/// A file shakedown downloaded and may therefore delete.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnedFile {
+    /// Absolute path.
+    pub path: String,
+    /// What it is, e.g. `model` or `engine`.
+    pub kind: String,
+    /// SHA-256 checked at download.
+    pub sha256: String,
+    /// Size in bytes.
+    pub size_bytes: u64,
+}
+
+/// One run in a plan with everything recorded about it, for reports.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunRecord {
+    /// The run.
+    pub spec: RunSpec,
+    /// Current status.
+    pub status: RunStatus,
+    /// Last status change, RFC 3339 UTC.
+    pub updated_at: String,
+}
+
+impl Store {
+    /// Runs of a plan in plan order.
+    pub fn plan_runs(&self, plan: PlanId) -> Result<Vec<RunRecord>, StoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT r.spec, r.status_json, r.updated_at FROM plan_runs p \
+             JOIN runs r ON r.id = p.run_id WHERE p.plan_id = ?1 ORDER BY p.position",
+        )?;
+        let rows = stmt.query_map(params![plan.0], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get(2)?))
+        })?;
+        rows.map(|row| {
+            let (spec, status, updated_at) = row?;
+            Ok(RunRecord {
+                spec: serde_json::from_str(&spec)?,
+                status: serde_json::from_str(&status)?,
+                updated_at,
+            })
+        })
+        .collect()
+    }
+
+    /// The resolved config a plan was saved with, and when.
+    pub fn plan_info(&self, plan: PlanId) -> Result<(String, String), StoreError> {
+        Ok(self.conn.query_row(
+            "SELECT resolved_config, created_at FROM plans WHERE id = ?1",
+            params![plan.0],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    }
+
+    /// Every run that has failed, with the reason, oldest first.
+    pub fn failures(&self) -> Result<Vec<(RunSpec, FailureReason)>, StoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT r.spec, t.to_status_json FROM transitions t JOIN runs r ON r.id = t.run_id \
+             WHERE t.to_status = 'failed' ORDER BY t.id",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (spec, status) = row?;
+            if let RunStatus::Failed(reason) = serde_json::from_str(&status)? {
+                out.push((serde_json::from_str(&spec)?, reason));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Stores a run's prediction (any JSON), replacing an earlier one.
+    pub fn save_prediction(
+        &mut self,
+        run: &RunId,
+        data: &serde_json::Value,
+    ) -> Result<(), StoreError> {
+        self.conn.execute(
+            "INSERT INTO predictions (run_id, data) VALUES (?1, ?2) \
+             ON CONFLICT (run_id) DO UPDATE SET data = excluded.data, \
+             predicted_at = STRFTIME('%Y-%m-%dT%H:%M:%SZ', 'now')",
+            params![run.0, data.to_string()],
+        )?;
+        Ok(())
+    }
+
+    /// A run's stored prediction.
+    pub fn prediction(&self, run: &RunId) -> Result<Option<serde_json::Value>, StoreError> {
+        let json: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT data FROM predictions WHERE run_id = ?1",
+                params![run.0],
+                |r| r.get(0),
+            )
+            .optional()?;
+        json.map(|j| Ok(serde_json::from_str(&j)?)).transpose()
+    }
+
+    /// Records a file shakedown created, so it may later delete it.
+    pub fn add_owned_file(&mut self, file: &OwnedFile) -> Result<(), StoreError> {
+        self.conn.execute(
+            "INSERT INTO owned_files (path, kind, sha256, size_bytes) VALUES (?1, ?2, ?3, ?4) \
+             ON CONFLICT (path) DO UPDATE SET sha256 = excluded.sha256, \
+             size_bytes = excluded.size_bytes",
+            params![file.path, file.kind, file.sha256, file.size_bytes as i64],
+        )?;
+        Ok(())
+    }
+
+    /// The ownership record for a path, if shakedown created it.
+    pub fn owned_file(&self, path: &Path) -> Result<Option<OwnedFile>, StoreError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT path, kind, sha256, size_bytes FROM owned_files WHERE path = ?1",
+                params![path.to_string_lossy()],
+                owned_from_row,
+            )
+            .optional()?)
+    }
+
+    /// Every file shakedown owns.
+    pub fn owned_files(&self) -> Result<Vec<OwnedFile>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT path, kind, sha256, size_bytes FROM owned_files ORDER BY path")?;
+        let rows = stmt.query_map([], owned_from_row)?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Forgets a file after it was deleted.
+    pub fn remove_owned_file(&mut self, path: &Path) -> Result<(), StoreError> {
+        self.conn.execute(
+            "DELETE FROM owned_files WHERE path = ?1",
+            params![path.to_string_lossy()],
+        )?;
+        Ok(())
+    }
+
+    /// Records the engine process serving a run, before it can do anything.
+    pub fn set_engine_process(
+        &mut self,
+        run: &RunId,
+        pid: u32,
+        program: &str,
+    ) -> Result<(), StoreError> {
+        self.conn.execute(
+            "INSERT INTO engine_processes (run_id, pid, program) VALUES (?1, ?2, ?3) \
+             ON CONFLICT (run_id) DO UPDATE SET pid = excluded.pid, program = excluded.program, \
+             started_at = STRFTIME('%Y-%m-%dT%H:%M:%SZ', 'now')",
+            params![run.0, pid, program],
+        )?;
+        Ok(())
+    }
+
+    /// The engine process recorded for a run, as `(pid, program)`.
+    pub fn engine_process(&self, run: &RunId) -> Result<Option<(u32, String)>, StoreError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT pid, program FROM engine_processes WHERE run_id = ?1",
+                params![run.0],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?)
+    }
+
+    /// Forgets a run's engine process once it's confirmed gone.
+    pub fn clear_engine_process(&mut self, run: &RunId) -> Result<(), StoreError> {
+        self.conn.execute(
+            "DELETE FROM engine_processes WHERE run_id = ?1",
+            params![run.0],
+        )?;
+        Ok(())
+    }
+
+    /// Saves a discovered node (any JSON).
+    pub fn save_node(&mut self, name: &str, data: &serde_json::Value) -> Result<(), StoreError> {
+        self.conn.execute(
+            "INSERT INTO nodes (name, data) VALUES (?1, ?2)",
+            params![name, data.to_string()],
+        )?;
+        Ok(())
+    }
+
+    /// The most recently discovered node with this name.
+    pub fn latest_node(&self, name: &str) -> Result<Option<serde_json::Value>, StoreError> {
+        let json: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT data FROM nodes WHERE name = ?1 ORDER BY id DESC LIMIT 1",
+                params![name],
+                |r| r.get(0),
+            )
+            .optional()?;
+        json.map(|j| Ok(serde_json::from_str(&j)?)).transpose()
+    }
+}
+
+fn owned_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<OwnedFile> {
+    Ok(OwnedFile {
+        path: r.get(0)?,
+        kind: r.get(1)?,
+        sha256: r.get(2)?,
+        size_bytes: r.get::<_, i64>(3)? as u64,
+    })
+}
+
 fn status_in(tx: &Transaction<'_>, run: &RunId) -> Result<RunStatus, StoreError> {
     let json: Option<String> = tx
         .query_row(
@@ -418,6 +630,53 @@ mod tests {
         store.save_plan("{}", std::slice::from_ref(&a)).unwrap();
         walk(&mut store, &a.id, &TO_DONE);
         assert_eq!(store.history(&a.id).unwrap(), TO_DONE);
+    }
+
+    #[test]
+    fn failures_keep_their_reason_after_cleanup() {
+        let mut store = Store::open_in_memory().unwrap();
+        let a = run("a");
+        store.save_plan("{}", std::slice::from_ref(&a)).unwrap();
+        let failed = RunStatus::Failed(FailureReason::OutOfMemory);
+        walk(
+            &mut store,
+            &a.id,
+            &[RunStatus::Fetching, failed, RunStatus::Cleaned],
+        );
+        assert_eq!(store.failures().unwrap(), [(a, FailureReason::OutOfMemory)]);
+    }
+
+    #[test]
+    fn owned_files_and_engine_processes_round_trip() {
+        let mut store = Store::open_in_memory().unwrap();
+        let file = OwnedFile {
+            path: "/sd/models/x.gguf".into(),
+            kind: "model".into(),
+            sha256: "ab".into(),
+            size_bytes: 12,
+        };
+        store.add_owned_file(&file).unwrap();
+        assert_eq!(
+            store.owned_file(Path::new("/sd/models/x.gguf")).unwrap(),
+            Some(file)
+        );
+        assert_eq!(store.owned_file(Path::new("/elsewhere")).unwrap(), None);
+        store
+            .remove_owned_file(Path::new("/sd/models/x.gguf"))
+            .unwrap();
+        assert!(store.owned_files().unwrap().is_empty());
+
+        let a = run("a");
+        store.save_plan("{}", std::slice::from_ref(&a)).unwrap();
+        store
+            .set_engine_process(&a.id, 4242, "llama-server")
+            .unwrap();
+        assert_eq!(
+            store.engine_process(&a.id).unwrap(),
+            Some((4242, "llama-server".into()))
+        );
+        store.clear_engine_process(&a.id).unwrap();
+        assert_eq!(store.engine_process(&a.id).unwrap(), None);
     }
 
     #[test]

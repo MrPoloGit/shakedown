@@ -1,34 +1,193 @@
 # yaml-language-server: $schema=../schemas/catalog.json
-# Logical models and the suites built from them. Parameter counts drive size
-# and time estimates; pinned repos and revisions per format arrive in phase 1.
+# Logical models and the suites built from them. Each source is pinned to a
+# repo revision with the file's size and SHA-256, checked after download.
 models:
   - name: qwen3-1.7b
     family: qwen3
     params_b: 1.7
+    layers: 28
+    kv_heads: 8
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: unsloth/Qwen3-1.7B-GGUF
+        revision: d7f544eead698dbd1f15126ef60b45a1e1933222
+        file: Qwen3-1.7B-Q4_K_M.gguf
+        size_bytes: 1107409472
+        sha256: b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897
+      - format: gguf
+        quant: 8bit
+        repo: Qwen/Qwen3-1.7B-GGUF
+        revision: 90862c4b9d2787eaed51d12237eafdfe7c5f6077
+        file: Qwen3-1.7B-Q8_0.gguf
+        size_bytes: 1834426016
+        sha256: 061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a
+      - format: gguf
+        quant: 16bit
+        repo: unsloth/Qwen3-1.7B-GGUF
+        revision: d7f544eead698dbd1f15126ef60b45a1e1933222
+        file: Qwen3-1.7B-BF16.gguf
+        size_bytes: 3447349568
+        sha256: 3412cc86f04dd7b49cb5fe05249690a95d643ee0f1f980cd5e777a8f40eb37f9
   - name: qwen3-4b
     family: qwen3
     params_b: 4.0
+    layers: 36
+    kv_heads: 8
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: Qwen/Qwen3-4B-GGUF
+        revision: bc640142c66e1fdd12af0bd68f40445458f3869b
+        file: Qwen3-4B-Q4_K_M.gguf
+        size_bytes: 2497280256
+        sha256: 7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5
+      - format: gguf
+        quant: 8bit
+        repo: Qwen/Qwen3-4B-GGUF
+        revision: bc640142c66e1fdd12af0bd68f40445458f3869b
+        file: Qwen3-4B-Q8_0.gguf
+        size_bytes: 4280404704
+        sha256: 8c2f07f26af9747e41988551106f149b03eb9b5cb6df636027b6bf6278473300
+      - format: gguf
+        quant: 16bit
+        repo: unsloth/Qwen3-4B-GGUF
+        revision: 22c9fc8a8c7700b76a1789366280a6a5a1ad1120
+        file: Qwen3-4B-BF16.gguf
+        size_bytes: 8051285536
+        sha256: f59dbdf0a0131f4bafe257e5eaf25137a88c89c7a009e9418b0e447accda58a8
   - name: qwen3-8b
     family: qwen3
     params_b: 8.2
+    layers: 36
+    kv_heads: 8
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: Qwen/Qwen3-8B-GGUF
+        revision: 7c41481f57cb95916b40956ab2f0b139b296d974
+        file: Qwen3-8B-Q4_K_M.gguf
+        size_bytes: 5027783488
+        sha256: d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785
+      - format: gguf
+        quant: 8bit
+        repo: Qwen/Qwen3-8B-GGUF
+        revision: 7c41481f57cb95916b40956ab2f0b139b296d974
+        file: Qwen3-8B-Q8_0.gguf
+        size_bytes: 8709518112
+        sha256: 408b955510e196121c1c375201744783b5c9a43c7956d73fc78df54c66e883d6
+      - format: gguf
+        quant: 16bit
+        repo: unsloth/Qwen3-8B-GGUF
+        revision: a6adef130ffb23ddaf1a62fec9dced968c9bc482
+        file: Qwen3-8B-BF16.gguf
+        size_bytes: 16388044384
+        sha256: 5e416a2020fe63e76ea13c8979be35fc6070aaf3578f7876400c55c2f5c3eb30
   - name: qwen3-14b
     family: qwen3
     params_b: 14.8
+    layers: 40
+    kv_heads: 8
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: Qwen/Qwen3-14B-GGUF
+        revision: 530227a7d994db8eca5ab5ced2fb692b614357fd
+        file: Qwen3-14B-Q4_K_M.gguf
+        size_bytes: 9001752960
+        sha256: 500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0
+      - format: gguf
+        quant: 8bit
+        repo: Qwen/Qwen3-14B-GGUF
+        revision: 530227a7d994db8eca5ab5ced2fb692b614357fd
+        file: Qwen3-14B-Q8_0.gguf
+        size_bytes: 15698533728
+        sha256: a0dfe649137410b7d82f06a209240508e218f32f5b6fd81b69d6932160cfcd9d
+      - format: gguf
+        quant: 16bit
+        repo: unsloth/Qwen3-14B-GGUF
+        revision: a04a82c4739b3ef5fa6da7d10261db2c67dd1985
+        file: Qwen3-14B-BF16.gguf
+        size_bytes: 29543424160
+        sha256: 1d12adb9b56bea81a1b3b8b2eea0fcf5700307ba4ed5d56d2f64f222ec2d7b72
   - name: qwen3-32b
     family: qwen3
     params_b: 32.8
+    layers: 64
+    kv_heads: 8
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: Qwen/Qwen3-32B-GGUF
+        revision: 938a7432affaec9157f883a87164e2646ae17555
+        file: Qwen3-32B-Q4_K_M.gguf
+        size_bytes: 19762149024
+        sha256: efd971561896866f0e910cce52761ca77b1b138090c7f15fe284676d57d1f689
+      - format: gguf
+        quant: 8bit
+        repo: Qwen/Qwen3-32B-GGUF
+        revision: 938a7432affaec9157f883a87164e2646ae17555
+        file: Qwen3-32B-Q8_0.gguf
+        size_bytes: 34817718912
+        sha256: 2c50eb8aad05047dbf24fa014eb621adf552e14176cabe0c5db4ef38c91e2169
   - name: qwen3-30b-a3b
     family: qwen3
     params_b: 30.5
     active_params_b: 3.3
+    layers: 48
+    kv_heads: 4
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: Qwen/Qwen3-30B-A3B-GGUF
+        revision: e4d4bafdfb96a411a163846265362aceb0b9c63a
+        file: Qwen3-30B-A3B-Q4_K_M.gguf
+        size_bytes: 18556685824
+        sha256: 0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5
+      - format: gguf
+        quant: 8bit
+        repo: Qwen/Qwen3-30B-A3B-GGUF
+        revision: e4d4bafdfb96a411a163846265362aceb0b9c63a
+        file: Qwen3-30B-A3B-Q8_0.gguf
+        size_bytes: 32483931648
+        sha256: 4ad960d180b16f56024f5b704697e5dd5b0837167c2e515ef0569abfc599743c
+  # gpt-oss ships natively in MXFP4 (about 4.25 bits); there is no 8bit or 16bit GGUF.
   - name: gpt-oss-20b
     family: gpt-oss
     params_b: 21.0
     active_params_b: 3.6
+    layers: 24
+    kv_heads: 8
+    head_dim: 64
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: ggml-org/gpt-oss-20b-GGUF
+        revision: 41e8a94d15d62070b36cf4553a0250717ecf46b8
+        file: gpt-oss-20b-MXFP4.gguf
+        size_bytes: 12109566624
+        sha256: 27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901
   - name: gpt-oss-120b
     family: gpt-oss
     params_b: 117.0
     active_params_b: 5.1
+    layers: 36
+    kv_heads: 8
+    head_dim: 64
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: ggml-org/gpt-oss-120b-GGUF
+        revision: f59990363fbbb67f01bce03e5e7bf0929e3e320b
+        file: gpt-oss-120b-MXFP4.gguf
+        size_bytes: 63387346208
+        sha256: 582bd40f6886200101f4c4ed9f25f3fe80cc14c86e9e2b37746cd8904a0c622d
 suites:
   - name: quick
     description: Small dense, mid dense and a ~3B-active MoE; fits 32GB Apple Silicon at 4bit.

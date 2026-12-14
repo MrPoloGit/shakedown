@@ -37,6 +37,43 @@ pub struct Metrics {
     /// Relative spread (stddev / mean) of generation speed across repeats.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gen_spread: Option<f64>,
+    /// Peak resident memory of the engine process.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peak_process_memory: Option<Bytes>,
+    /// Results per workload, in the order they ran.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub workloads: Vec<WorkloadMetrics>,
+}
+
+/// Results of one workload (e.g. `prompt-heavy`), over its measured repeats.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct WorkloadMetrics {
+    /// Workload name.
+    pub name: String,
+    /// Prompt length in tokens, as the engine counted it.
+    pub prompt_tokens: u32,
+    /// Tokens generated per request.
+    pub gen_tokens: u32,
+    /// Measured repeats.
+    pub repeats: u32,
+    /// Concurrent requests per repeat.
+    pub concurrency: u32,
+    /// Mean prompt speed per request.
+    pub prompt_tokens_per_s: TokensPerSec,
+    /// Mean generation speed per request.
+    pub gen_tokens_per_s: TokensPerSec,
+    /// Generated tokens per second across concurrent requests.
+    pub total_tokens_per_s: TokensPerSec,
+    /// Relative spread (stddev / mean) of generation speed across repeats.
+    pub gen_spread: f64,
+    /// Median time to first token.
+    pub ttft_p50: Millis,
+    /// 95th percentile time to first token.
+    pub ttft_p95: Millis,
+    /// Median time between tokens.
+    pub inter_token_p50: Millis,
+    /// 95th percentile time between tokens.
+    pub inter_token_p95: Millis,
 }
 
 #[cfg(test)]

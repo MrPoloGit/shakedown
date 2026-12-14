@@ -1,10 +1,10 @@
-//! Text and JSON output for `shakedown plan`.
+//! Text output: plans, discovery, probes and run progress.
 
 use std::fmt::Write;
 
 use serde::Serialize;
 use shakedown::config::ResolvedConfig;
-use shakedown::core::{Millis, RunRole};
+use shakedown::core::{Millis, RunRole, RunStatus};
 use shakedown::plan::{DropReason, Plan, PlannedRun};
 
 /// Version of the JSON plan output.
@@ -16,10 +16,11 @@ pub fn plan_text(
     plan: &Plan,
     summary: bool,
     is_profile_auto: bool,
+    is_measured: bool,
 ) -> String {
     let mut out = String::new();
     let profile = match (&cfg.profile, is_profile_auto) {
-        (Some(p), true) => format!("{p} (assumed from Apple Silicon; discovery comes in phase 1)"),
+        (Some(p), true) => format!("{p} (detected)"),
         (Some(p), false) => p.clone(),
         (None, _) => "none".to_owned(),
     };
@@ -93,9 +94,11 @@ pub fn plan_text(
         rounded(plan.total_time()),
         cfg.limits.time
     );
-    out.push_str(
-        "\nSizes and times are placeholder estimates until probes and prediction (phase 1).\n",
-    );
+    out.push_str(if is_measured {
+        "\nDownload sizes are exact; run times are predicted from this machine's probes.\n"
+    } else {
+        "\nDownload sizes are exact; run times are rough guesses until `shakedown probe` has run.\n"
+    });
     out
 }
 
@@ -206,5 +209,243 @@ pub fn plan_json(cfg: &ResolvedConfig, plan: &Plan) -> serde_json::Result<String
         config: cfg,
         plan,
         totals,
+    })
+}
+
+/// `17.2 GB LPDDR5 (Hynix), on package, unified with the GPU, not upgradeable`.
+fn memory_line(n: &shakedown::core::NodeInfo) -> String {
+    use shakedown::core::MemoryLayout;
+    // Memory is sold in binary units: 16 GiB is "16 GB" on the box.
+    let gib = n.memory.0 as f64 / f64::from(1u32 << 30);
+    let mut parts = vec![if gib.fract() == 0.0 {
+        format!("{gib:.0} GiB")
+    } else {
+        n.memory.human()
+    }];
+    let Some(m) = &n.memory_details else {
+        return parts.join("");
+    };
+    let mut kind = m.kind.clone().unwrap_or_default();
+    if let Some(speed) = m.speed_mts {
+        kind = format!("{kind}-{speed}");
+    }
+    if let Some(maker) = &m.manufacturer {
+        kind = format!("{kind} ({maker})");
+    }
+    parts[0] = format!("{} {kind}", parts[0]).trim_end().to_owned();
+    match m.layout {
+        Some(MemoryLayout::OnPackage) => parts.push("on package".to_owned()),
+        Some(MemoryLayout::Soldered) => parts.push("soldered".to_owned()),
+        Some(MemoryLayout::Slots) => parts.push(format!("{} modules", m.modules.len())),
+        None => {}
+    }
+    if n.has_unified_memory() {
+        parts.push("unified with the GPU".to_owned());
+    }
+    match m.is_upgradeable {
+        Some(true) => parts.push("upgradeable".to_owned()),
+        Some(false) => parts.push("not upgradeable".to_owned()),
+        None => {}
+    }
+    if m.is_ecc == Some(true) {
+        parts.push("ECC".to_owned());
+    }
+    parts.join(", ")
+}
+
+/// Human-readable discovery.
+pub fn discovery_text(d: &shakedown::discover::Discovery) -> String {
+    let mut out = String::new();
+    let n = &d.node;
+    let board = n.board.clone().unwrap_or_default();
+    let machine = match (&board.product, &board.model_id) {
+        (Some(p), Some(id)) => format!("{p} ({id}), {}", n.cpu.model),
+        (Some(p), None) => format!("{p}, {}", n.cpu.model),
+        _ => n.cpu.model.clone(),
+    };
+    let _ = writeln!(out, "Machine   {machine}");
+    if let Some(id) = &board.board_id {
+        let maker = board.manufacturer.as_deref().unwrap_or("unknown maker");
+        let _ = writeln!(out, "Board     {id} ({maker})");
+    }
+    let os = match &n.os_details {
+        Some(o) => {
+            let build = o
+                .build
+                .as_ref()
+                .map_or_else(String::new, |b| format!(" build {b}"));
+            let kernel = o
+                .kernel
+                .as_ref()
+                .map_or_else(String::new, |k| format!(", {k}"));
+            format!("{} {}{build}{kernel}, {}", o.name, o.version, n.arch)
+        }
+        None => format!("{}, {}", n.os, n.arch),
+    };
+    let _ = writeln!(out, "OS        {os}");
+    let _ = writeln!(
+        out,
+        "CPU       {} performance + {} efficiency cores",
+        n.cpu.performance_cores, n.cpu.efficiency_cores
+    );
+    let _ = writeln!(out, "Memory    {}", memory_line(n));
+    for gpu in &n.devices {
+        let cores = gpu
+            .cores
+            .map_or_else(String::new, |c| format!(", {c} cores"));
+        let _ = writeln!(out, "GPU       {}{cores}", gpu.name);
+        if let Some(limit) = gpu.wired_limit {
+            let _ = writeln!(
+                out,
+                "          memory limit {} ({}). shakedown never changes it;\n          \
+                 `sudo sysctl iogpu.wired_limit_mb=<MB>` raises it until reboot.",
+                limit.human(),
+                d.wired_limit_source
+            );
+        }
+    }
+    for d in &n.drives {
+        let size = d
+            .size
+            .map_or_else(String::new, |b| format!(" {}", b.human()));
+        let protocol = d
+            .protocol
+            .as_ref()
+            .map_or_else(String::new, |p| format!(", {p}"));
+        let place = match d.is_internal {
+            Some(true) => ", internal",
+            Some(false) => ", external",
+            None => "",
+        };
+        let _ = writeln!(
+            out,
+            "Drive     {}{size} {}{protocol}{place}",
+            d.model,
+            d.medium.label()
+        );
+    }
+    if let Some(s) = &n.storage {
+        let model = s.model.as_deref().unwrap_or("unknown drive");
+        let fs = s
+            .file_system
+            .as_ref()
+            .map_or_else(String::new, |f| format!(" {f}"));
+        let mount = s
+            .mount_point
+            .as_ref()
+            .map_or_else(String::new, |m| format!(" at {m}"));
+        let _ = writeln!(
+            out,
+            "Cache on  {model}{fs}{mount}, {} free of {}",
+            s.free.human(),
+            s.total.human()
+        );
+    }
+    let _ = writeln!(
+        out,
+        "Now       {} in use, {} swap, pressure {:?}",
+        d.memory.used.human(),
+        d.memory.swap_used.human(),
+        d.memory.pressure
+    );
+    let _ = writeln!(
+        out,
+        "Profile   {}",
+        d.profile.as_deref().unwrap_or("none (base defaults)")
+    );
+    out
+}
+
+/// Human-readable probe results.
+pub fn probes_text(p: &shakedown::probe::ProbeResults, is_cached: bool) -> String {
+    let mut out = String::new();
+    let fmt = |v: Option<f64>, unit: &str| {
+        v.map_or_else(|| "not measured".to_owned(), |v| format!("{v:.1} {unit}"))
+    };
+    let _ = writeln!(
+        out,
+        "CPU bandwidth        {}",
+        fmt(p.cpu_bandwidth_gbps, "GB/s")
+    );
+    let _ = writeln!(
+        out,
+        "GPU bandwidth        {}",
+        fmt(p.gpu_bandwidth_gbps, "GB/s")
+    );
+    let _ = writeln!(
+        out,
+        "GPU FP16 matmul      {}",
+        fmt(p.gpu_fp16_tflops, "TFLOPS")
+    );
+    let _ = writeln!(
+        out,
+        "SSD sequential read  {}",
+        fmt(p.ssd_seq_read_gbps, "GB/s")
+    );
+    let _ = writeln!(
+        out,
+        "SSD random 64K read  {}",
+        fmt(p.ssd_random_read_gbps, "GB/s")
+    );
+    for w in &p.warnings {
+        let _ = writeln!(out, "warning: {w}");
+    }
+    let how = if is_cached { "cached" } else { "measured" };
+    let kind = if p.is_thorough { "thorough" } else { "quick" };
+    let _ = writeln!(out, "({how}, {kind}, took {:.0}s)", p.duration_ms / 1000.0);
+    out
+}
+
+/// One progress line per event, or `None` for events not worth a line.
+pub fn event_line(event: &shakedown::run::events::Event) -> Option<String> {
+    use shakedown::run::events::Event;
+    Some(match event {
+        Event::PlanStarted { total, remaining } => {
+            format!("Plan: {total} runs, {remaining} to do")
+        }
+        Event::RunStarted {
+            index,
+            total,
+            label,
+            id,
+        } => {
+            format!("\n[{index}/{total}] {label}  ({id})")
+        }
+        Event::Status { status, .. } => {
+            if matches!(
+                status,
+                RunStatus::Planned | RunStatus::Fetching | RunStatus::Done
+            ) {
+                return None;
+            }
+            format!("  {status}")
+        }
+        Event::Download { file, done, total } => format!(
+            "  downloading {file}: {:.1} / {:.1} GB",
+            *done as f64 / 1e9,
+            *total as f64 / 1e9
+        ),
+        Event::Progress { message, .. } => format!("  {message}"),
+        Event::Warning { message, .. } => format!("  warning: {message}"),
+        Event::RunFinished { summary, .. } => format!("  {summary}"),
+        Event::Remaining { runs, time } => {
+            if *runs == 0 {
+                return None;
+            }
+            format!("  ~{} left for {runs} runs", rounded(*time))
+        }
+        Event::PlanFinished {
+            done,
+            failed,
+            skipped,
+            interrupted,
+        } => {
+            let tail = if *interrupted {
+                "; stopped early, run `shakedown run` again to resume"
+            } else {
+                ""
+            };
+            format!("\nFinished: {done} done, {failed} failed, {skipped} skipped{tail}")
+        }
     })
 }

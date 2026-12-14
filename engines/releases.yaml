@@ -1,0 +1,20 @@
+# Pinned engine builds. Each asset is checked against its size and SHA-256
+# after download; `binary` is the server's path inside the archive.
+llama.cpp:
+  version: b13171
+  assets:
+    - platform: macos-aarch64
+      url: https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-macos-arm64.tar.gz
+      size_bytes: 17281988
+      sha256: 2aabc6be47f7287c30c734c6af2118a765b8e1db17bde84af3a34c134561d84b
+      binary: llama-b13171/llama-server
+    - platform: linux-x86_64
+      url: https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-ubuntu-x64.tar.gz
+      size_bytes: 23947989
+      sha256: 9dfd06783e12d2d03db426fa77497f380acea847b8b3ce1c24b9d6b11b401e9b
+      binary: llama-b13171/llama-server
+    - platform: linux-aarch64
+      url: https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-ubuntu-arm64.tar.gz
+      size_bytes: 19460825
+      sha256: 3e4742f96a224d3e28f5eddb9e35dbe69927e63f9abde50fd42231038c4e237d
+      binary: llama-b13171/llama-server

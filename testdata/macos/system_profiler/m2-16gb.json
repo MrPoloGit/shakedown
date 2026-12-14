@@ -1,0 +1,157 @@
+{
+  "SPDisplaysDataType": [
+    {
+      "_name": "Apple M2",
+      "spdisplays_mtlgpufamilysupport": "spdisplays_metal4",
+      "spdisplays_ndrvs": [
+        {
+          "_name": "Color LCD",
+          "_spdisplays_display-product-id": "a053",
+          "_spdisplays_display-serial-number": "<SERIAL>",
+          "_spdisplays_display-vendor-id": "610",
+          "_spdisplays_display-week": "0",
+          "_spdisplays_display-year": "0",
+          "_spdisplays_displayID": "1",
+          "_spdisplays_pixels": "2940 x 1912",
+          "_spdisplays_resolution": "1470 x 956 @ 60.00Hz",
+          "spdisplays_ambient_brightness": "spdisplays_yes",
+          "spdisplays_connection_type": "spdisplays_internal",
+          "spdisplays_display_type": "spdisplays_built-in-liquid-retina",
+          "spdisplays_main": "spdisplays_yes",
+          "spdisplays_mirror": "spdisplays_off",
+          "spdisplays_online": "spdisplays_yes",
+          "spdisplays_pixelresolution": "spdisplays_2560x1664Retina"
+        }
+      ],
+      "spdisplays_vendor": "sppci_vendor_Apple",
+      "sppci_bus": "spdisplays_builtin",
+      "sppci_cores": "8",
+      "sppci_device_type": "spdisplays_gpu",
+      "sppci_model": "Apple M2"
+    }
+  ],
+  "SPNVMeDataType": [
+    {
+      "_items": [
+        {
+          "_name": "APPLE SSD AP0512Z",
+          "bsd_name": "disk0",
+          "detachable_drive": "no",
+          "device_model": "APPLE SSD AP0512Z",
+          "device_revision": "561.100.",
+          "device_serial": "<SERIAL>",
+          "partition_map_type": "guid_partition_map_type",
+          "removable_media": "no",
+          "size": "500.28 GB",
+          "size_in_bytes": 500277792768,
+          "smart_status": "Verified",
+          "spnvme_trim_support": "Yes",
+          "volumes": [
+            {
+              "_name": "iSCPreboot",
+              "bsd_name": "disk0s1",
+              "iocontent": "Apple_APFS_ISC",
+              "size": "524.3 MB",
+              "size_in_bytes": 524288000
+            },
+            {
+              "_name": "Macintosh HD",
+              "bsd_name": "disk0s2",
+              "iocontent": "Apple_APFS",
+              "size": "494.38 GB",
+              "size_in_bytes": 494384795648
+            },
+            {
+              "_name": "Recovery",
+              "bsd_name": "disk0s3",
+              "iocontent": "Apple_APFS_Recovery",
+              "size": "5.37 GB",
+              "size_in_bytes": 5368664064
+            }
+          ]
+        }
+      ],
+      "_name": "Apple SSD Controller"
+    }
+  ],
+  "SPHardwareDataType": [
+    {
+      "_name": "hardware_overview",
+      "chip_type": "Apple M2",
+      "machine_model": "Mac14,2",
+      "machine_name": "MacBook Air",
+      "number_processors": "proc 8:4:4:0",
+      "physical_memory": "16 GB",
+      "serial_number": "<SERIAL>"
+    }
+  ],
+  "SPMemoryDataType": [
+    {
+      "dimm_manufacturer": "Hynix",
+      "dimm_type": "LPDDR5",
+      "SPMemoryDataType": "16 GB"
+    }
+  ],
+  "SPStorageDataType": [
+    {
+      "_name": "Data",
+      "bsd_name": "disk3s5",
+      "file_system": "APFS",
+      "free_space_in_bytes": 41657270272,
+      "ignore_ownership": "no",
+      "mount_point": "/System/Volumes/Data",
+      "physical_drive": {
+        "device_name": "APPLE SSD AP0512Z",
+        "is_internal_disk": "yes",
+        "media_name": "AppleAPFSMedia",
+        "medium_type": "ssd",
+        "partition_map_type": "unknown_partition_map_type",
+        "protocol": "Apple Fabric",
+        "smart_status": "Verified"
+      },
+      "size_in_bytes": 494384795648,
+      "volume_uuid": "<UUID>",
+      "writable": "yes"
+    },
+    {
+      "_name": "Nix Store",
+      "bsd_name": "disk3s7",
+      "file_system": "APFS",
+      "free_space_in_bytes": 41657270272,
+      "ignore_ownership": "no",
+      "mount_point": "/nix",
+      "physical_drive": {
+        "device_name": "APPLE SSD AP0512Z",
+        "is_internal_disk": "yes",
+        "media_name": "AppleAPFSMedia",
+        "medium_type": "ssd",
+        "partition_map_type": "unknown_partition_map_type",
+        "protocol": "Apple Fabric",
+        "smart_status": "Verified"
+      },
+      "size_in_bytes": 494384795648,
+      "volume_uuid": "<UUID>",
+      "writable": "yes"
+    },
+    {
+      "_name": "Macintosh HD",
+      "bsd_name": "disk3s1s1",
+      "file_system": "APFS",
+      "free_space_in_bytes": 41657270272,
+      "ignore_ownership": "no",
+      "mount_point": "/",
+      "physical_drive": {
+        "device_name": "APPLE SSD AP0512Z",
+        "is_internal_disk": "yes",
+        "media_name": "AppleAPFSMedia",
+        "medium_type": "ssd",
+        "partition_map_type": "unknown_partition_map_type",
+        "protocol": "Apple Fabric",
+        "smart_status": "Verified"
+      },
+      "size_in_bytes": 494384795648,
+      "volume_uuid": "<UUID>",
+      "writable": "no"
+    }
+  ]
+}
