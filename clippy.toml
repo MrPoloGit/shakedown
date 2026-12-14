@@ -1,0 +1,3 @@
+# Tests may unwrap freely; production code must not (STYLE.md §4).
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

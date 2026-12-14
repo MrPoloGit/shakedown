@@ -1,0 +1,35 @@
+schema_version: 1
+sources:
+- builtin:base
+- preset:quick
+- profile:apple-silicon-32gb
+- cli
+preset: quick
+profile: apple-silicon-32gb
+hosts: []
+defaults:
+  engines:
+  - mlx
+  - llama.cpp
+  - ollama
+  models:
+  - qwen3-1.7b
+  - qwen3-8b
+  - qwen3-30b-a3b
+  quant: 4bit
+  context: 4k
+  concurrency: 1
+  topology: single-device
+vary:
+  quant: []
+  context:
+  - 16k
+  concurrency: []
+  topology: []
+mode: one-at-a-time
+exclude: []
+only: []
+limits:
+  time: 45m
+  disk: 60GB
+  per_run_timeout: 10m

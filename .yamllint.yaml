@@ -1,0 +1,15 @@
+extends: default
+ignore: |
+  target/
+rules:
+  document-start: disable
+  # Generated YAML (resolved configs) puts list items at the key's indent.
+  indentation:
+    spaces: 2
+    indent-sequences: whatever
+  line-length:
+    max: 100
+  truthy:
+    check-keys: false
+  comments:
+    min-spaces-from-content: 1

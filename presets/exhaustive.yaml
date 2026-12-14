@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../schemas/config.json
+# Overnight or longer: every model, full grid over the varied axes.
+defaults:
+  models: suite/exhaustive
+  context: 8k
+  concurrency: 1
+vary:
+  quant: [4bit, 8bit]
+  context: [4k, 16k, 64k]
+  concurrency: [1, 4, 16]
+mode: grid
+limits:
+  time: 24h
+  disk: 1TB
+  per_run_timeout: 30m

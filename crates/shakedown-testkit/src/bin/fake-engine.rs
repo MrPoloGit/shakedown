@@ -1,0 +1,76 @@
+//! Fake engine as a real process, for tests of process handling (launch,
+//! readiness, crash detection, kill). `--fault crash` exits the process.
+
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use anyhow::Context;
+use clap::{Parser, ValueEnum};
+use shakedown_testkit::{FakeConfig, FakeServer, Fault};
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum FaultArg {
+    None,
+    Crash,
+    Hang,
+    Oom,
+    Garbage,
+}
+
+/// Fake OpenAI-compatible engine server.
+#[derive(Debug, Parser)]
+struct Args {
+    /// Port to listen on (0 picks a free one; the chosen address is printed).
+    #[arg(long, default_value_t = 0)]
+    port: u16,
+    /// Seconds before /health reports ready.
+    #[arg(long, default_value_t = 0.0)]
+    startup_delay_s: f64,
+    /// Milliseconds before the first token.
+    #[arg(long, default_value_t = 20.0)]
+    ttft_ms: f64,
+    /// Generation speed.
+    #[arg(long, default_value_t = 200.0)]
+    tokens_per_s: f64,
+    /// Tokens per streamed chunk.
+    #[arg(long, default_value_t = 1)]
+    chunk_tokens: usize,
+    /// Fault to inject.
+    #[arg(long, value_enum, default_value_t = FaultArg::None)]
+    fault: FaultArg,
+    /// Tokens sent before a crash or hang.
+    #[arg(long, default_value_t = 4)]
+    fault_after_tokens: usize,
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let args = Args::parse();
+    let after_tokens = args.fault_after_tokens;
+    let fault = match args.fault {
+        FaultArg::None => Fault::None,
+        FaultArg::Crash => Fault::Crash { after_tokens },
+        FaultArg::Hang => Fault::Hang { after_tokens },
+        FaultArg::Oom => Fault::OutOfMemory,
+        FaultArg::Garbage => Fault::Garbage,
+    };
+    let config = FakeConfig {
+        startup_delay: Duration::from_secs_f64(args.startup_delay_s),
+        ttft: Duration::from_secs_f64(args.ttft_ms / 1000.0),
+        tokens_per_s: args.tokens_per_s,
+        chunk_tokens: args.chunk_tokens,
+        fault,
+        exit_process_on_crash: true,
+        ..FakeConfig::default()
+    };
+    let addr = SocketAddr::from(([127, 0, 0, 1], args.port));
+    let server = FakeServer::start_on(config, addr)
+        .await
+        .context("binding fake engine")?;
+    println!("listening on {}", server.base_url());
+    tokio::signal::ctrl_c()
+        .await
+        .context("waiting for ctrl-c")?;
+    server.stop().await;
+    Ok(())
+}

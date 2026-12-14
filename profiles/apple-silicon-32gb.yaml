@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../schemas/config.json
+# 32GB Apple Silicon Mac (first target: M4 Mac mini). Mac engines, one device.
+defaults:
+  engines: [mlx, llama.cpp, ollama]
+  quant: 4bit
+  topology: single-device

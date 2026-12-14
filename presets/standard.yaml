@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../schemas/config.json
+# A few hours: wider model suite, one axis varied at a time.
+defaults:
+  models: suite/standard
+  context: 8k
+  concurrency: 1
+vary:
+  quant: [4bit, 8bit]
+  context: [4k, 8k, 32k]
+  concurrency: [1, 4, 8]
+mode: one-at-a-time
+limits:
+  time: 6h
+  disk: 250GB
+  per_run_timeout: 20m

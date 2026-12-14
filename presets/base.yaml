@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../schemas/config.json
+# Applied before every preset so a resolved config always has every value.
+defaults:
+  engines: [llama.cpp]
+  models: suite/quick
+  quant: 4bit
+  context: 8k
+  concurrency: 1
+  topology: auto
+mode: one-at-a-time
+limits:
+  time: 8h
+  disk: 400GB
+  per_run_timeout: 20m

@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=../schemas/config.json
+# About 15 minutes on a 32GB Apple Silicon Mac: three models, two contexts.
+defaults:
+  models: suite/quick
+  context: 4k
+  concurrency: 1
+vary:
+  context: [4k, 16k]
+mode: one-at-a-time
+limits:
+  time: 45m
+  disk: 60GB
+  per_run_timeout: 10m

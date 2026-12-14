@@ -1,0 +1,56 @@
+[package]
+name = "shakedown"
+description = "Detects hardware and runs a suite of LLM inference tests."
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.96"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/MrPoloGit/shakedown"
+publish = false
+
+[dependencies]
+anyhow = "1.0"
+clap = { workspace = true }
+rusqlite = { version = "0.44", features = ["bundled"] }
+schemars = "1.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { workspace = true }
+serde_yaml_ng = "0.10"
+thiserror = "2.0"
+
+[dev-dependencies]
+assert_cmd = "2.2"
+proptest = "1.12"
+
+[lints]
+workspace = true
+
+# The testkit is its own crate so its HTTP server never ships in the binary.
+[workspace]
+members = [".", "crates/shakedown-testkit"]
+resolver = "3"
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.96"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/MrPoloGit/shakedown"
+publish = false
+
+[workspace.dependencies]
+clap = { version = "4.6", features = ["derive"] }
+serde_json = "1.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "allow"
+dbg_macro = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

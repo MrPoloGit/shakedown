@@ -1,0 +1,474 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConfigFile",
+  "description": "One config layer: a user file, a preset, a profile or the CLI flags.",
+  "type": "object",
+  "properties": {
+    "defaults": {
+      "description": "Baseline values for every run.",
+      "$ref": "#/$defs/Defaults"
+    },
+    "exclude": {
+      "description": "Runs matching any of these filters are removed. Added to earlier layers' filters.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/Filter"
+      }
+    },
+    "hosts": {
+      "description": "Extra machines reached over SSH (used from phase 4).",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/Host"
+      }
+    },
+    "limits": {
+      "description": "Budgets for the whole plan and for each run.",
+      "$ref": "#/$defs/Limits"
+    },
+    "mode": {
+      "description": "How `vary` combines: `defaults`, `one-at-a-time` or `grid`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Mode"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "only": {
+      "description": "If set, only runs matching at least one of these filters are kept.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/Filter"
+      }
+    },
+    "preset": {
+      "description": "Preset to start from: `quick`, `standard` or `exhaustive`. Default `quick`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PresetName"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "profile": {
+      "description": "Hardware profile to apply after the preset, e.g. `apple-silicon-32gb`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "vary": {
+      "description": "Values to try besides the defaults, per axis. An empty list stops varying that axis.",
+      "$ref": "#/$defs/Vary"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "Bytes": {
+      "description": "Size with unit, e.g. 400GB, 1.5GiB, 512MB.",
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^\\s*[0-9.]+\\s*([KMGT]i?B|B)?\\s*$"
+    },
+    "ContextLen": {
+      "description": "Context length in tokens; k means 1024, e.g. 8k = 8192.",
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^[0-9]+[kK]?$"
+    },
+    "Defaults": {
+      "description": "Baseline values. Engines and models are lists: each pair gets its own baseline.",
+      "type": "object",
+      "properties": {
+        "concurrency": {
+          "description": "Simultaneous requests.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 1
+        },
+        "context": {
+          "description": "Context length, e.g. `8k`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContextLen"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "engines": {
+          "description": "Engines to test.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/EngineKind"
+          }
+        },
+        "models": {
+          "description": "Model names and `suite/<name>` references; a single string is allowed.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelList"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quant": {
+          "description": "Weight quantization.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Quant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "topology": {
+          "description": "Placement on the hardware.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Topology"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "EngineKind": {
+      "description": "An inference engine shakedown knows how to drive.",
+      "oneOf": [
+        {
+          "description": "llama.cpp's `llama-server`.",
+          "type": "string",
+          "const": "llama.cpp"
+        },
+        {
+          "description": "mlx-lm's server (Apple Silicon only).",
+          "type": "string",
+          "const": "mlx"
+        },
+        {
+          "description": "Ollama, run privately so the user's own install is untouched.",
+          "type": "string",
+          "const": "ollama"
+        },
+        {
+          "description": "vLLM.",
+          "type": "string",
+          "const": "vllm"
+        },
+        {
+          "description": "SGLang.",
+          "type": "string",
+          "const": "sglang"
+        },
+        {
+          "description": "LM Studio in headless mode.",
+          "type": "string",
+          "const": "lm-studio"
+        },
+        {
+          "description": "NVIDIA TensorRT-LLM.",
+          "type": "string",
+          "const": "tensorrt-llm"
+        },
+        {
+          "description": "NInfer.",
+          "type": "string",
+          "const": "ninfer"
+        }
+      ]
+    },
+    "Filter": {
+      "description": "Matches runs whose axes equal every given field. Empty filters are rejected.",
+      "type": "object",
+      "properties": {
+        "concurrency": {
+          "description": "Concurrency to match.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "context": {
+          "description": "Context length to match.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContextLen"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "engine": {
+          "description": "Engine to match.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EngineKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "description": "Model name to match.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quant": {
+          "description": "Quantization to match.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Quant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "topology": {
+          "description": "Topology to match.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Topology"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Host": {
+      "description": "A machine reached over SSH.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Short name used in results.",
+          "type": "string"
+        },
+        "ssh": {
+          "description": "SSH destination as you'd pass it to `ssh`, e.g. `user@spark-a`.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "ssh"
+      ]
+    },
+    "Limits": {
+      "description": "Budgets.",
+      "type": "object",
+      "properties": {
+        "disk": {
+          "description": "Disk budget for downloaded models, e.g. `400GB`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Bytes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "per_run_timeout": {
+          "description": "Longest one run may take before it's failed with `timeout`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Millis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "time": {
+          "description": "Total time budget, e.g. `8h`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Millis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Millis": {
+      "description": "Duration with unit, e.g. 90s, 20m, 8h, 1h30m.",
+      "type": "string",
+      "pattern": "^\\s*([0-9.]+\\s*(ms|s|m|h|d)\\s*)+$"
+    },
+    "Mode": {
+      "description": "How the `vary` lists turn into runs.",
+      "oneOf": [
+        {
+          "description": "Baselines only; `vary` is ignored.",
+          "type": "string",
+          "const": "defaults"
+        },
+        {
+          "description": "Baseline plus each varied value on its own, other axes at defaults.",
+          "type": "string",
+          "const": "one-at-a-time"
+        },
+        {
+          "description": "Every combination of varied values.",
+          "type": "string",
+          "const": "grid"
+        }
+      ]
+    },
+    "ModelList": {
+      "description": "One model entry or a list of them.",
+      "anyOf": [
+        {
+          "description": "A single model name or `suite/<name>`.",
+          "type": "string"
+        },
+        {
+          "description": "Several model names or suite references.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "PresetName": {
+      "description": "A built-in preset.",
+      "oneOf": [
+        {
+          "description": "About 15 minutes, 1-3 small models, no big downloads.",
+          "type": "string",
+          "const": "quick"
+        },
+        {
+          "description": "A few hours.",
+          "type": "string",
+          "const": "standard"
+        },
+        {
+          "description": "Overnight or longer.",
+          "type": "string",
+          "const": "exhaustive"
+        }
+      ]
+    },
+    "Quant": {
+      "description": "Weight quantization level, named by nominal bits.",
+      "oneOf": [
+        {
+          "description": "About 4 bits per weight (Q4_K_M, MLX 4-bit, ...).",
+          "type": "string",
+          "const": "4bit"
+        },
+        {
+          "description": "About 8 bits per weight (Q8_0, MLX 8-bit, FP8).",
+          "type": "string",
+          "const": "8bit"
+        },
+        {
+          "description": "Unquantized 16-bit weights (FP16/BF16).",
+          "type": "string",
+          "const": "16bit"
+        }
+      ]
+    },
+    "Topology": {
+      "description": "Placement: auto, single-device, cpu-offload, ssd-streaming, layer-split, one-per-device, single-node, one-per-node, tensor-parallel-N, pipeline-parallel-N.",
+      "type": "string",
+      "pattern": "^(auto|single-device|cpu-offload|ssd-streaming|layer-split|one-per-device|single-node|one-per-node|(tensor|pipeline)-parallel-[0-9]+)$"
+    },
+    "Vary": {
+      "description": "Values to try besides the defaults.",
+      "type": "object",
+      "properties": {
+        "concurrency": {
+          "description": "Concurrency levels.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        "context": {
+          "description": "Context lengths.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/ContextLen"
+          }
+        },
+        "quant": {
+          "description": "Quantization levels.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Quant"
+          }
+        },
+        "topology": {
+          "description": "Topologies.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Topology"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

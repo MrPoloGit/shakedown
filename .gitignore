@@ -1,0 +1,6 @@
+# Build output
+target/
+# Planning docs are kept local
+docs/
+# macOS Finder metadata
+.DS_Store

@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Catalog",
+  "description": "All known models and suites.",
+  "type": "object",
+  "properties": {
+    "models": {
+      "description": "Known models.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ModelEntry"
+      }
+    },
+    "suites": {
+      "description": "Known suites.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Suite"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "models",
+    "suites"
+  ],
+  "$defs": {
+    "ModelEntry": {
+      "description": "One logical model, independent of engine format.",
+      "type": "object",
+      "properties": {
+        "active_params_b": {
+          "description": "Active parameters per token for MoE models, in billions; absent for dense models.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "family": {
+          "description": "Model family, e.g. `qwen3`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Logical name used in configs, e.g. `qwen3-8b`.",
+          "type": "string"
+        },
+        "params_b": {
+          "description": "Total parameters, in billions.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "family",
+        "params_b"
+      ]
+    },
+    "Suite": {
+      "description": "A named list of models.",
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "One line on what the suite is for.",
+          "type": "string"
+        },
+        "models": {
+          "description": "Model names from the catalogue.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "description": "Suite name, referenced as `suite/<name>`.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "description",
+        "models"
+      ]
+    }
+  }
+}

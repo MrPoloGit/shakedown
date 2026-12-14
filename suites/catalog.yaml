@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../schemas/catalog.json
+# Logical models and the suites built from them. Parameter counts drive size
+# and time estimates; pinned repos and revisions per format arrive in phase 1.
+models:
+  - name: qwen3-1.7b
+    family: qwen3
+    params_b: 1.7
+  - name: qwen3-4b
+    family: qwen3
+    params_b: 4.0
+  - name: qwen3-8b
+    family: qwen3
+    params_b: 8.2
+  - name: qwen3-14b
+    family: qwen3
+    params_b: 14.8
+  - name: qwen3-32b
+    family: qwen3
+    params_b: 32.8
+  - name: qwen3-30b-a3b
+    family: qwen3
+    params_b: 30.5
+    active_params_b: 3.3
+  - name: gpt-oss-20b
+    family: gpt-oss
+    params_b: 21.0
+    active_params_b: 3.6
+  - name: gpt-oss-120b
+    family: gpt-oss
+    params_b: 117.0
+    active_params_b: 5.1
+suites:
+  - name: quick
+    description: Small dense, mid dense and a ~3B-active MoE; fits 32GB Apple Silicon at 4bit.
+    models: [qwen3-1.7b, qwen3-8b, qwen3-30b-a3b]
+  - name: standard
+    description: Dense models from 1.7B to 14B plus two small-active MoE models.
+    models: [qwen3-1.7b, qwen3-4b, qwen3-8b, qwen3-14b, qwen3-30b-a3b, gpt-oss-20b]
+  - name: exhaustive
+    description: Everything in standard plus large models for big machines.
+    models:
+      - qwen3-1.7b
+      - qwen3-4b
+      - qwen3-8b
+      - qwen3-14b
+      - qwen3-32b
+      - qwen3-30b-a3b
+      - gpt-oss-20b
+      - gpt-oss-120b
