@@ -60,6 +60,7 @@ fn start(name: &str, extra: &str) -> Launched {
         port: free_port().unwrap(),
         log_dir: dir.join("logs"),
         model_sha256: String::new(),
+        kv_cache_type: None,
     };
     let process = launch(&engine, &binary, &spec).unwrap();
     let endpoint = engine.endpoint(&spec);

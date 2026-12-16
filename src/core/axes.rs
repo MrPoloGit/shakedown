@@ -39,11 +39,23 @@ pub enum EngineKind {
     /// NInfer.
     #[serde(rename = "ninfer")]
     Ninfer,
+    /// MTPLX: native MTP speculative decoding on Apple Silicon.
+    #[serde(rename = "mtplx")]
+    Mtplx,
+    /// vmlx: an OpenAI/Anthropic/Ollama-compatible MLX server.
+    #[serde(rename = "vmlx")]
+    Vmlx,
+    /// vllm-mlx: an Apple Silicon MLX backend inspired by vLLM.
+    #[serde(rename = "vllm-mlx")]
+    VllmMlx,
+    /// oMLX, run headless. Connect-only: the user installs and starts it.
+    #[serde(rename = "omlx")]
+    Omlx,
 }
 
 impl EngineKind {
     /// Every engine, in declaration order.
-    pub const ALL: [EngineKind; 8] = [
+    pub const ALL: [EngineKind; 12] = [
         EngineKind::LlamaCpp,
         EngineKind::Mlx,
         EngineKind::Ollama,
@@ -52,6 +64,10 @@ impl EngineKind {
         EngineKind::LmStudio,
         EngineKind::TensorrtLlm,
         EngineKind::Ninfer,
+        EngineKind::Mtplx,
+        EngineKind::Vmlx,
+        EngineKind::VllmMlx,
+        EngineKind::Omlx,
     ];
 
     /// The name used in config files and output.
@@ -65,6 +81,10 @@ impl EngineKind {
             EngineKind::LmStudio => "lm-studio",
             EngineKind::TensorrtLlm => "tensorrt-llm",
             EngineKind::Ninfer => "ninfer",
+            EngineKind::Mtplx => "mtplx",
+            EngineKind::Vmlx => "vmlx",
+            EngineKind::VllmMlx => "vllm-mlx",
+            EngineKind::Omlx => "omlx",
         }
     }
 
@@ -72,7 +92,11 @@ impl EngineKind {
     pub fn format(self) -> ModelFormat {
         match self {
             EngineKind::LlamaCpp | EngineKind::Ollama | EngineKind::LmStudio => ModelFormat::Gguf,
-            EngineKind::Mlx => ModelFormat::Mlx,
+            EngineKind::Mlx
+            | EngineKind::Mtplx
+            | EngineKind::Vmlx
+            | EngineKind::VllmMlx
+            | EngineKind::Omlx => ModelFormat::Mlx,
             EngineKind::Vllm
             | EngineKind::Sglang
             | EngineKind::TensorrtLlm

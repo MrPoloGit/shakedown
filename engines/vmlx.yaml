@@ -1,0 +1,7 @@
+# vmlx is a Python package installed into its own environment from a
+# lockfile with hashes (`vmlx-requirements.txt`, from `uv pip compile --generate-hashes`).
+vmlx:
+  package: vmlx
+  version: 1.6.95
+  python: 3.12.16
+  entry: vmlx

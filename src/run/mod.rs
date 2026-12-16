@@ -6,13 +6,17 @@ mod attempt;
 pub mod events;
 pub mod hopeless;
 
+pub use attempt::LiveEngine;
+
 use std::path::PathBuf;
 use std::time::Duration;
 
 use thiserror::Error;
 use tokio::sync::watch;
 
-use crate::core::{Bytes, FailureReason, Millis, NodeInfo, RunSpec, RunStatus, SkipReason};
+use crate::core::{
+    Bytes, FailureReason, Metrics, Millis, NodeInfo, RunSpec, RunStatus, SkipReason,
+};
 use crate::engines::{Engine, process::kill_leftover};
 use crate::models::Catalog;
 use crate::models::cache::source_paths;
@@ -163,7 +167,9 @@ impl<'a> Runner<'a> {
                 .position(|r| r.spec.id == pending.spec.id)
                 .unwrap_or(0)
                 + 1;
-            let status = self.run_one(plan, &pending.spec, index, all.len()).await?;
+            let status = self
+                .run_one(plan, &pending.spec, index, all.len(), None)
+                .await?;
             match status {
                 RunStatus::Done => outcome.done += 1,
                 RunStatus::Skipped(_) => outcome.skipped += 1,
@@ -248,6 +254,18 @@ impl<'a> Runner<'a> {
         Ok(())
     }
 
+    /// Resets `id` to `Planned` if it's already finished. For features, like
+    /// the soak test, that run the very same axes (and so the very same run
+    /// ID) more than once: without this, the second attempt would fail with
+    /// "can't move from done to fetching", since run status is shared by
+    /// content hash across every plan that references it.
+    pub fn requeue_if_finished(&mut self, id: &crate::core::RunId) -> Result<(), RunError> {
+        if self.store.status(id)?.is_finished() {
+            self.store.transition(id, &RunStatus::Planned)?;
+        }
+        Ok(())
+    }
+
     fn engine(&self, spec: &RunSpec) -> Option<&dyn Engine> {
         self.engines
             .iter()
@@ -311,12 +329,15 @@ impl<'a> Runner<'a> {
     }
 
     /// Runs (or skips) one planned run and returns its final status.
+    /// `kv_cache_type` overrides the engine's KV-cache quantization, for
+    /// engines that expose one (see `run_single`'s doc).
     async fn run_one(
         &mut self,
         plan: PlanId,
         spec: &RunSpec,
         index: usize,
         total: usize,
+        kv_cache_type: Option<crate::engines::KvCacheType>,
     ) -> Result<RunStatus, RunError> {
         emit(
             &self.events,
@@ -358,7 +379,7 @@ impl<'a> Runner<'a> {
         let keep = self.models_still_needed(plan)?;
         let mut cancel = self.cancel.clone();
         let result = tokio::select! {
-            r = self.attempt(spec, &keep) => r,
+            r = self.attempt(spec, &keep, kv_cache_type) => r,
             _ = cancel.wait_for(|c| *c) => Err(FailureReason::Interrupted),
         };
         match result {
@@ -392,6 +413,33 @@ impl<'a> Runner<'a> {
                 Ok(status)
             }
         }
+    }
+
+    /// Runs (or skips) one run outside `run_plan`'s own ordering — for features,
+    /// like the stress and sweep tests, that decide run by run which spec to
+    /// try next based on results seen so far. `spec` must already be saved into
+    /// `plan` (e.g. via `Store::save_plan`) so cleanup and model-eviction
+    /// bookkeeping still work. `kv_cache_type` overrides the engine's KV-cache
+    /// quantization, for engines that expose one (today, just llama.cpp);
+    /// every other engine ignores it. Returns the run's metrics too, when it
+    /// finished with results.
+    pub async fn run_single(
+        &mut self,
+        plan: PlanId,
+        spec: &RunSpec,
+        index: usize,
+        total: usize,
+        kv_cache_type: Option<crate::engines::KvCacheType>,
+    ) -> Result<(RunStatus, Option<Metrics>), RunError> {
+        let status = self
+            .run_one(plan, spec, index, total, kv_cache_type)
+            .await?;
+        let metrics = if status == RunStatus::Done {
+            self.store.metrics(&spec.id)?
+        } else {
+            None
+        };
+        Ok((status, metrics))
     }
 
     /// Model files that unfinished runs of the plan need; never evicted.

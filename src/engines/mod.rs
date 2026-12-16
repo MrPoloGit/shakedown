@@ -3,16 +3,21 @@
 
 pub mod install;
 pub mod llamacpp;
+pub mod lmstudio;
 pub mod mlx;
+pub mod mtplx;
 pub mod ollama;
+pub mod omlx;
 pub mod process;
 pub mod pyenv;
 pub mod uv;
+pub mod vllm_mlx;
+pub mod vmlx;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::core::{EngineKind, FailureReason, NodeInfo};
@@ -102,6 +107,56 @@ pub struct LaunchSpec {
     pub log_dir: PathBuf,
     /// SHA-256 of the model's main file; engines that import models name them by it.
     pub model_sha256: String,
+    /// Override for the KV-cache quantization, when the engine exposes one.
+    /// `None` uses the engine's own default. Only read by engines that
+    /// document a flag for it (today, just llama.cpp's `--cache-type-k`/
+    /// `--cache-type-v`); every other engine ignores it.
+    pub kv_cache_type: Option<KvCacheType>,
+}
+
+/// A KV-cache quantization type, where an engine exposes one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum KvCacheType {
+    /// Full precision (the usual default).
+    #[serde(rename = "f16")]
+    F16,
+    /// 8-bit quantized KV cache.
+    #[serde(rename = "q8_0")]
+    Q8_0,
+    /// 4-bit quantized KV cache.
+    #[serde(rename = "q4_0")]
+    Q4_0,
+}
+
+impl KvCacheType {
+    /// Every type, in order from least to most aggressive.
+    pub const ALL: [KvCacheType; 3] = [KvCacheType::F16, KvCacheType::Q8_0, KvCacheType::Q4_0];
+
+    /// The name used in config files, output and the engine's own flag value.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            KvCacheType::F16 => "f16",
+            KvCacheType::Q8_0 => "q8_0",
+            KvCacheType::Q4_0 => "q4_0",
+        }
+    }
+}
+
+impl std::fmt::Display for KvCacheType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::str::FromStr for KvCacheType {
+    type Err = String;
+
+    fn from_str(input: &str) -> Result<Self, Self::Err> {
+        KvCacheType::ALL
+            .into_iter()
+            .find(|t| t.as_str() == input)
+            .ok_or_else(|| format!("expected one of f16, q8_0, q4_0; got {input}"))
+    }
 }
 
 /// Which HTTP API an engine's completions use.
@@ -170,6 +225,23 @@ pub trait Engine: Send + Sync {
     fn python_env(&self) -> Option<&PythonEnv> {
         None
     }
+    /// True when shakedown must never install, launch or stop this engine —
+    /// it only talks to a server the user already has running.
+    fn connect_only(&self) -> bool {
+        false
+    }
+    /// Path of a "list models" endpoint, for a connect-only engine's best-effort
+    /// check that the model this run wants is actually the one loaded.
+    fn models_list_path(&self) -> Option<&str> {
+        None
+    }
+    /// True when `body` (the response from `models_list_path`) looks like it
+    /// includes `model`. Only called when `models_list_path` is `Some`.
+    fn model_matches(&self, body: &str, model: &str) -> bool {
+        let _ = body;
+        let _ = model;
+        true
+    }
     /// Links and requests that prepare the model for this engine.
     fn setup(&self, _spec: &LaunchSpec) -> Setup {
         Setup::default()
@@ -188,12 +260,17 @@ pub trait Engine: Send + Sync {
     fn log_shows_out_of_memory(&self, logs: &str) -> bool;
 }
 
-/// Adapters available in this build: llama.cpp, MLX and Ollama.
+/// Adapters available in this build.
 pub fn adapter(kind: EngineKind) -> Option<Box<dyn Engine>> {
     match kind {
         EngineKind::LlamaCpp => Some(Box::new(llamacpp::LlamaCpp::pinned()?)),
         EngineKind::Mlx => Some(Box::new(mlx::Mlx::pinned()?)),
         EngineKind::Ollama => Some(Box::new(ollama::Ollama::pinned()?)),
+        EngineKind::LmStudio => Some(Box::new(lmstudio::LmStudio::from_env())),
+        EngineKind::Mtplx => Some(Box::new(mtplx::Mtplx::pinned()?)),
+        EngineKind::Vmlx => Some(Box::new(vmlx::Vmlx::pinned()?)),
+        EngineKind::VllmMlx => Some(Box::new(vllm_mlx::VllmMlx::pinned()?)),
+        EngineKind::Omlx => Some(Box::new(omlx::Omlx::from_env())),
         _ => None,
     }
 }
@@ -237,6 +314,32 @@ pub async fn wait_ready(
                 engine.classify_exit(&process.logs(), code),
             ));
         }
+        let probe = client
+            .get(&url)
+            .timeout(Duration::from_secs(2))
+            .send()
+            .await;
+        if probe.is_ok_and(|r| r.status().is_success()) {
+            return Ok(());
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(NotReady::Timeout);
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+/// Polls a connect-only engine's health path until it answers 200 or `timeout` passes.
+/// There is no process to watch for an early exit — the engine is already running,
+/// owned by the user, not by shakedown.
+pub async fn wait_ready_connect_only(
+    endpoint: &Endpoint,
+    timeout: Duration,
+) -> Result<(), NotReady> {
+    let client = reqwest::Client::new();
+    let url = format!("{}{}", endpoint.base_url, endpoint.health_path);
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
         let probe = client
             .get(&url)
             .timeout(Duration::from_secs(2))
@@ -311,8 +414,17 @@ mod tests {
     }
 
     #[test]
-    fn the_three_phase_2_engines_have_adapters() {
-        for kind in [EngineKind::LlamaCpp, EngineKind::Mlx, EngineKind::Ollama] {
+    fn eight_engines_have_adapters() {
+        for kind in [
+            EngineKind::LlamaCpp,
+            EngineKind::Mlx,
+            EngineKind::Ollama,
+            EngineKind::LmStudio,
+            EngineKind::Mtplx,
+            EngineKind::Vmlx,
+            EngineKind::VllmMlx,
+            EngineKind::Omlx,
+        ] {
             assert!(adapter(kind).is_some(), "{kind}");
         }
         assert!(adapter(EngineKind::Vllm).is_none());

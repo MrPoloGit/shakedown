@@ -1,0 +1,9 @@
+# vllm-mlx is a Python package installed into its own environment from a
+# lockfile with hashes (`vllm-mlx-requirements.txt`, from `uv pip compile --generate-hashes`).
+# Pinned to 0.4.1, the version its own README calls its "reference release",
+# deliberately not the newer 0.6.0.
+vllm-mlx:
+  package: vllm-mlx
+  version: 0.4.1
+  python: 3.12.16
+  entry: vllm-mlx

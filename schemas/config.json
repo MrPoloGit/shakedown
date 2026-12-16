@@ -206,6 +206,26 @@
           "description": "NInfer.",
           "type": "string",
           "const": "ninfer"
+        },
+        {
+          "description": "MTPLX: native MTP speculative decoding on Apple Silicon.",
+          "type": "string",
+          "const": "mtplx"
+        },
+        {
+          "description": "vmlx: an OpenAI/Anthropic/Ollama-compatible MLX server.",
+          "type": "string",
+          "const": "vmlx"
+        },
+        {
+          "description": "vllm-mlx: an Apple Silicon MLX backend inspired by vLLM.",
+          "type": "string",
+          "const": "vllm-mlx"
+        },
+        {
+          "description": "oMLX, run headless. Connect-only: the user installs and starts it.",
+          "type": "string",
+          "const": "omlx"
         }
       ]
     },

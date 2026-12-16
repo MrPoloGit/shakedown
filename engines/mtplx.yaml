@@ -1,0 +1,7 @@
+# MTPLX is a Python package installed into its own environment from a
+# lockfile with hashes (`mtplx-requirements.txt`, from `uv pip compile --generate-hashes`).
+mtplx:
+  package: mtplx
+  version: 3.1.0
+  python: 3.12.16
+  entry: mtplx

@@ -50,7 +50,7 @@ fn extra_fields_are_added_to_every_request_body() {
         prompt: "hi".to_owned(),
         max_tokens: 8,
     };
-    let sent = body(&server_less, &request);
+    let sent = body(&server_less, &request, false);
     assert_eq!(sent["logit_bias"]["151645"], -100);
     assert_eq!(sent["model"], "default_model");
     assert_eq!(sent["max_tokens"], 8);
@@ -59,7 +59,7 @@ fn extra_fields_are_added_to_every_request_body() {
         extra_body: None,
         ..server_less
     };
-    assert!(body(&plain, &request).get("logit_bias").is_none());
+    assert!(body(&plain, &request, false).get("logit_bias").is_none());
 }
 
 #[tokio::test]

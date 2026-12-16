@@ -81,6 +81,78 @@ enum Command {
     },
     /// Upload a signed result bundle, opt-in (phase 6).
     Share,
+    /// Escalate concurrency on one engine/model until it fails or stops helping.
+    Stress {
+        /// Engine to test, e.g. llama.cpp, mlx, ollama.
+        #[arg(long)]
+        engine: String,
+        /// Logical model name from the catalogue, e.g. qwen3-8b.
+        #[arg(long)]
+        model: String,
+        /// Weight quantization: 4bit, 8bit or 16bit.
+        #[arg(long, default_value = "4bit")]
+        quant: String,
+        /// Context length, e.g. 8k or 4096.
+        #[arg(long, default_value = "8k")]
+        context: String,
+    },
+    /// Test whether the engine reuses a shared prompt prefix across requests —
+    /// the thing agentic/tool-calling workloads depend on for speed.
+    PrefixCache {
+        /// Engine to test, e.g. llama.cpp, mlx, ollama.
+        #[arg(long)]
+        engine: String,
+        /// Logical model name from the catalogue, e.g. qwen3-8b.
+        #[arg(long)]
+        model: String,
+        /// Weight quantization: 4bit, 8bit or 16bit.
+        #[arg(long, default_value = "4bit")]
+        quant: String,
+        /// Context length, e.g. 8k or 4096.
+        #[arg(long, default_value = "16k")]
+        context: String,
+    },
+    /// Repeat a measurement until it fails, a budget runs out, or memory
+    /// grows too far past the first iteration's — a likely leak signal.
+    Soak {
+        /// Engine to test, e.g. llama.cpp, mlx, ollama.
+        #[arg(long)]
+        engine: String,
+        /// Logical model name from the catalogue, e.g. qwen3-8b.
+        #[arg(long)]
+        model: String,
+        /// Weight quantization: 4bit, 8bit or 16bit.
+        #[arg(long, default_value = "4bit")]
+        quant: String,
+        /// Context length, e.g. 8k or 4096.
+        #[arg(long, default_value = "8k")]
+        context: String,
+        /// Concurrent requests per iteration.
+        #[arg(long, default_value = "1")]
+        concurrency: u32,
+        /// Most iterations to run.
+        #[arg(long, default_value = "20")]
+        iterations: u32,
+        /// Most wall-clock time to spend, e.g. 30m or 1h30m.
+        #[arg(long, default_value = "30m")]
+        duration: String,
+    },
+    /// Try every quant the catalogue has for this model, and (llama.cpp only)
+    /// every KV-cache quantization, comparing speed and memory.
+    Sweep {
+        /// Engine to test, e.g. llama.cpp, mlx, ollama.
+        #[arg(long)]
+        engine: String,
+        /// Logical model name from the catalogue, e.g. qwen3-8b.
+        #[arg(long)]
+        model: String,
+        /// Context length, e.g. 8k or 4096.
+        #[arg(long, default_value = "8k")]
+        context: String,
+        /// Concurrent requests per run.
+        #[arg(long, default_value = "1")]
+        concurrency: u32,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -190,6 +262,44 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             eprintln!("Sharing result bundles arrives in phase 6.");
             return Ok(ExitCode::from(2));
         }
+        Command::Stress {
+            engine,
+            model,
+            quant,
+            context,
+        } => commands::stress(&engine, &model, &quant, &context).await?,
+        Command::PrefixCache {
+            engine,
+            model,
+            quant,
+            context,
+        } => commands::prefix_cache(&engine, &model, &quant, &context).await?,
+        Command::Soak {
+            engine,
+            model,
+            quant,
+            context,
+            concurrency,
+            iterations,
+            duration,
+        } => {
+            commands::soak(
+                &engine,
+                &model,
+                &quant,
+                &context,
+                concurrency,
+                iterations,
+                &duration,
+            )
+            .await?
+        }
+        Command::Sweep {
+            engine,
+            model,
+            context,
+            concurrency,
+        } => commands::sweep(&engine, &model, &context, concurrency).await?,
     }
     Ok(ExitCode::SUCCESS)
 }

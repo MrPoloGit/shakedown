@@ -48,7 +48,9 @@ impl Drop for Sampler {
 
 impl Sampler {
     /// Starts sampling `pid` every `interval`, comparing swap with `baseline`.
-    pub fn start(pid: u32, baseline: MemoryState, interval: Duration) -> Sampler {
+    /// `pid` is `None` for a connect-only engine: shakedown doesn't own its
+    /// process, so only system-wide memory and swap are tracked.
+    pub fn start(pid: Option<u32>, baseline: MemoryState, interval: Duration) -> Sampler {
         let (stop, mut stopped) = watch::channel(false);
         let (alarm_tx, alarm) = watch::channel(false);
         let task = tokio::spawn(async move {
@@ -89,12 +91,15 @@ impl Sampler {
 }
 
 async fn sample(
-    pid: u32,
+    pid: Option<u32>,
     baseline: MemoryState,
     summary: &mut TelemetrySummary,
     alarm: &watch::Sender<bool>,
 ) {
-    if let Some(rss) = process_rss(pid).await {
+    if let Some(rss) = match pid {
+        Some(pid) => process_rss(pid).await,
+        None => None,
+    } {
         summary.peak_process = Some(summary.peak_process.map_or(rss, |p| p.max(rss)));
     }
     let state = tokio::task::spawn_blocking(discover::memory_state).await;

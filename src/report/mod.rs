@@ -3,7 +3,11 @@
 
 mod html;
 pub mod llama_benchy;
+pub mod prefix_cache;
+pub mod soak;
+pub mod stress;
 pub mod summary;
+pub mod sweep;
 
 use std::path::{Path, PathBuf};
 

@@ -10,7 +10,7 @@ See `PLAN.md` for detail and `STYLE.md` for code rules.
 ### Prior art (before writing config code)
 - [x] Read KITT's engine profiles and campaign format; note what to adopt — see PRIOR-ART.md
 - [x] Read sparkrun recipe format; confirm it can be imported later — see PRIOR-ART.md
-- [ ] Try asiai and LocalBench on the Mac mini; note gaps and good ideas
+- [x] Try asiai and LocalBench on the Mac mini; note gaps and good ideas — done in phase 2, see PHASE2-REPORT.md and PRIOR-ART.md
 
 ### Repository
 - [x] Cargo workspace with crates from plan §5.2 (empty libs compile)
@@ -147,6 +147,117 @@ See `PLAN.md` for detail and `STYLE.md` for code rules.
 - [x] Repeatability: same suite twice within 5% generation speed
 
 **Exit check (passed 2026-12-15/16):** MLX, llama.cpp and Ollama compared on the same models on the 32GB M4 Mac mini, with "best for…" and comparison tables in the report. See PHASE2-REPORT.md.
+
+---
+
+## Phase 2 extras: Mac engine expansion and new features
+
+Started after phase 2's exit check already passed; not required for it, tracked separately so
+nothing gets lost. See PRIOR-ART.md for the research behind the engine choices below.
+
+- [x] Connect-only engine plumbing (`Engine::connect_only`, `drive_connect_only`, optional
+      process/pid threaded through `guarded`/`Sampler`) — shared groundwork for engines shakedown
+      never installs or launches itself
+- [x] LM Studio adapter (connect-only) — `src/engines/lmstudio.rs`
+- [x] mtplx adapter (pip-installed) — `src/engines/mtplx.rs`
+- [x] vmlx adapter (pip-installed) — `src/engines/vmlx.rs`
+- [x] vllm-mlx adapter (pip-installed) — `src/engines/vllm_mlx.rs`
+- [x] oMLX adapter (connect-only) — `src/engines/omlx.rs`
+- [x] Real-hardware verification run of mtplx, vmlx, vllm-mlx (pip-installed): all three ran
+      cleanly against `qwen3-1.7b` at both 4k and 16k context with real generation throughput
+      measured. Also re-confirmed llama.cpp, mlx and ollama still work correctly after the Part A
+      connect-only refactor (`src/run/attempt.rs`, `src/run/mod.rs`, `src/telemetry/mod.rs`).
+      A real bug surfaced and was fixed during this: `commands::stress` saved its ladder as a new
+      plan but never requeued specs that were already `Done` from an unrelated earlier plan (the
+      same engine/model/quant/context/concurrency combo has one global run id across all plans),
+      so `run_one` hit an illegal `done → fetching` status transition. Fixed by calling the
+      existing `requeue_finished` helper (the same one `run --force` uses) right after
+      `store.save_plan` in `commands::stress`.
+      LM Studio and oMLX (connect-only) remain unverified against a live server — needs the user
+      to have the respective app installed and running first; not done in this pass.
+- [x] Burst/concurrency stress test (`shakedown stress --engine <engine> --model <model>
+      [--quant <quant>] [--context <context>]`) — escalates concurrency 1, 2, 4, 8, 16, 32, 64, 128,
+      stopping at the first failure/skip or once per-request generation speed falls under half the
+      concurrency=1 baseline; writes `results-stress.json` and `stress.html` per run. Run for real
+      against llama.cpp + qwen3-1.7b: correctly ran levels 1/2/4/8/16, then stopped after level 16
+      (26.2 tok/s, 34% of the concurrency=1 baseline of 76.7 tok/s) and reported a saturation point
+      of 8 concurrent requests (60% of baseline, still above the 50% cutoff) — confirms it finds a
+      real saturation point rather than running forever or stopping too early.
+- [x] Qwen4-35B-A3B real-hardware run — added to `suites/catalog.yaml`: a GGUF source
+      (unsloth's dynamic `UD-IQ1_S` quant, ~21.3GB, chosen specifically because it fits this Mac
+      mini's 26.8GB GPU memory limit) and an MLX source (`mlx-community/Qwen4-35B-A3B-4bit`,
+      ~32.2GB, which does not fit and is kept anyway as a deliberate over-capacity data point, per
+      the plan file's note that an OOM result here is useful, not just a failure to fix). This
+      model's hybrid linear/full-attention architecture doesn't fit the catalog's uniform
+      `layers/kv_heads/head_dim` KV-cache formula; see the comment above its catalog entry for how
+      that was approximated. See the engine-expansion plan file's final section for the full
+      research.
+      Real-hardware result: **llama.cpp succeeded** at both 4k and 16k context — 34.3 and
+      34.1 tok/s generation, 349 and 306 tok/s prompt processing, ~12.6GB peak process RSS, well
+      inside the 26.8GB GPU limit.
+      The catalog's MLX source was first the plain `mlx-community/Qwen4-35B-A3B-4bit` (~32.2GB);
+      the four MLX-family engines (mlx, mtplx, vmlx, vllm-mlx) were all correctly **skipped as
+      won't-fit** by the existing memory predictor before downloading anything (33.4-33.7GB needed
+      vs the 26.8GB limit, 125-126%). Swapped it for `mlx-community/Qwen4-35B-A3B-3bit-text`
+      (~24.3GB, a real 3-bit dynamic quant with the vision tower dropped — fits with headroom) to
+      get a genuine memory-fitting attempt instead. That attempt **downloaded and started** but
+      failed to load: `ValueError: Model type qwen4_moe not supported` /
+      `ModuleNotFoundError: No module named 'mlx_lm.models.qwen4_moe'`. Checked all four engines'
+      installed `mlx_lm` packages directly (mtplx/vmlx bundle 0.31.3, vllm-mlx/mlx bundle 0.32.2) —
+      none ships a `qwen4_moe.py` model file, so all four would fail identically; this is an
+      external dependency gap (the pinned mlx_lm releases predate this architecture), not a
+      shakedown bug, and not something worth fixing here. llama.cpp succeeding is because ggml-org
+      (llama.cpp's own org) already added C++ support for this architecture when publishing its
+      GGUF quants; the MLX ecosystem hasn't caught up yet. Revisit once mlx-lm adds `qwen4_moe`
+      support. Raising `iogpu.wired_limit_mb` via `sudo sysctl` was considered to fit the plain
+      4-bit MLX quant instead, but wouldn't have helped (the blocker is unsupported architecture,
+      not memory) and is a system-level change outside what this pass makes without the user's
+      explicit go-ahead anyway.
+- [x] Quant/KV-type sweep (asiai/LocalBench-inspired feature) — `shakedown sweep --engine <e> --model <m>`.
+      Tries every quant the catalogue has a source for on the engine's format, and — llama.cpp only,
+      the one engine with a documented `--cache-type-k`/`--cache-type-v` flag — every KV-cache type
+      (f16/q8_0/q4_0), holding weight quant at 4bit. Verified on real hardware: llama.cpp qwen3-1.7b
+      4k, quant sweep gave 76.6/50.1/29.0 tok/s at 4bit/8bit/16bit (3.0/3.7/5.3 GB peak process
+      memory, as expected); KV-cache sweep gave 76.1/74.3/73.8 tok/s at f16/q8_0/q4_0 with memory
+      dropping from 3.0 GB to 1.8 GB — quantizing the KV cache costs little speed for real memory
+      savings. `KvCacheType` (new, in `src/engines/mod.rs`) is carried as an out-of-band override on
+      `LaunchSpec`/`run_single`, not a `RunAxes` field, so every KV-cache-type rung shares one `RunId`
+      and must be requeued between rungs (same `requeue_if_finished` mechanism as the soak test below).
+- [x] Soak/endurance test (asiai/LocalBench-inspired feature) — `shakedown soak --engine <e> --model <m>
+      [--iterations N] [--duration DUR]`. Repeats the same measurement until a failure, a budget runs
+      out, or peak memory of a later iteration grows past 1.5× the first iteration's (a likely-leak
+      signal, checked from the 3rd iteration on). Every iteration reuses one identical `RunSpec`
+      (same axes every time), so it's requeued via `Runner::requeue_if_finished` before each run — the
+      same fix the stress test needed last session for the same underlying reason (run status is
+      global by content hash). Verified on real hardware: llama.cpp qwen3-1.7b 4k, 5/5 iterations
+      completed at a steady ~76-77 tok/s with no memory growth, correctly reaching the iteration limit
+      without a false leak alarm.
+- [x] Agentic prefix-cache reuse test (asiai/LocalBench-inspired feature) — `shakedown prefix-cache
+      --engine <e> --model <m>`. Launches the engine once (new `Runner::launch_live`/`stop_live`,
+      outside the normal tracked-run lifecycle — no plan/store involvement), then sends 5 completions
+      sharing a long fixed "prefix" (simulating an agent's repeated system-prompt/tool-schema block)
+      plus a short unique suffix per turn, with the engine's own prompt cache deliberately left on
+      (`stream::stream_once_with_cache`, new — every other measurement in shakedown turns the cache
+      off for comparability; this is the one exception), then the same against a control sequence with
+      no shared prefix. Verified on real hardware: llama.cpp qwen3-1.7b 8k — shared-prefix turns 2-5
+      dropped from ~1740ms to ~78ms time-to-first-token with ~1654 of ~1697 prompt tokens reported
+      cached; the control sequence stayed flat at ~1740ms throughout with 0-1 cached tokens. Verdict
+      correctly said "prefix-cache reuse observed".
+
+### Backlog (blocked on the user, not actionable by shakedown alone)
+
+- [ ] **LM Studio and oMLX real-hardware verification.** Both adapters are built and unit-tested
+      (`src/engines/lmstudio.rs`, `src/engines/omlx.rs`), but never run against a live instance.
+      Both are deliberately connect-only — shakedown only talks to a server already running, it
+      never installs or launches either app itself, because neither ships a pinned/hash-verifiable
+      download the way every other engine here does (LM Studio is a signed `.dmg` installer with no
+      versioned release feed; oMLX has no pip package or pinned artifact either). Needs the user to:
+      LM Studio — install it, load a model, start its local server (Developer tab, or `lms server
+      start` with its CLI; default `http://127.0.0.1:1234`); oMLX — install it and start its headless
+      CLI or menu-bar server (default `http://127.0.0.1:8000`). Once either is reachable, run
+      `shakedown run --engine lm-studio` / `--engine omlx` to verify for real and confirm the
+      "known unknowns" flagged when these adapters were built (LM Studio's SSE stream shape, its
+      exact "loaded" state string, and oMLX's health-check behavior, none of which are documented).
 
 ---
 

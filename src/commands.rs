@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, bail};
-use shakedown::core::{NodeInfo, RunId, RunStatus};
+use shakedown::core::{ContextLen, EngineKind, Millis, NodeInfo, Quant, RunId, RunStatus};
 use shakedown::discover::{self, Discovery};
 use shakedown::models::download::Downloader;
 use shakedown::paths::Paths;
@@ -217,6 +217,408 @@ pub async fn run(args: &ConfigArgs, force: bool, no_report: bool) -> anyhow::Res
         bail!("interrupted; run `shakedown run` again to resume");
     }
     Ok(())
+}
+
+/// `shakedown stress`: holds engine/model/quant/context fixed, escalates
+/// concurrency until it fails or stops helping, and reports the saturation point.
+pub async fn stress(engine: &str, model: &str, quant: &str, context: &str) -> anyhow::Result<()> {
+    let engine: EngineKind = engine.parse()?;
+    let quant: Quant = quant.parse()?;
+    let context: ContextLen = context.parse()?;
+
+    let paths = paths()?;
+    let mut store = open_store(&paths)?;
+    let d = discover_and_save(&paths, &mut store)?;
+    print!("{}", render::discovery_text(&d));
+    let (probes, _) = ensure_probes(&paths, &mut store, &d.node, false, false).await?;
+    for w in &probes.warnings {
+        eprintln!("probe warning: {w}");
+    }
+    let resolved = crate::resolve(&ConfigArgs::default(), d.profile.clone())?;
+    resolved
+        .catalog
+        .model(model)
+        .with_context(|| format!("{model} isn't in the catalogue"))?;
+    let (hardware, _) = hardware(Some(&store), &d.node);
+
+    let config = shakedown::stress::StressConfig {
+        engine,
+        model: model.to_owned(),
+        quant,
+        context,
+    };
+    let specs = shakedown::stress::build_ladder_specs(&config);
+    let yaml = format!(
+        "# shakedown stress\nengine: {engine}\nmodel: {model}\nquant: {quant}\ncontext: {}\n",
+        context.0
+    );
+    let plan_id = store.save_plan(&yaml, &specs)?;
+    requeue_finished(&mut store, plan_id)?;
+
+    let (events, mut rx) = mpsc::unbounded_channel::<Event>();
+    let printer = tokio::spawn(async move {
+        while let Some(event) = rx.recv().await {
+            if let Some(line) = render::event_line(&event) {
+                println!("{line}");
+            }
+        }
+    });
+    let (cancel_tx, cancel) = watch::channel(false);
+    tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            eprintln!(
+                "\nStopping after the current concurrency level finishes (Ctrl-C again to force)..."
+            );
+            let _ = cancel_tx.send(true);
+            if tokio::signal::ctrl_c().await.is_ok() {
+                std::process::exit(130);
+            }
+        }
+    });
+    let limits = &resolved.config.limits;
+    let runner_config = RunnerConfig::new(limits.per_run_timeout.to_duration(), limits.disk);
+    let engines = shakedown::core::EngineKind::ALL
+        .into_iter()
+        .filter_map(shakedown::engines::adapter)
+        .collect();
+    let result = {
+        let mut runner = Runner::new(RunnerParts {
+            store: &mut store,
+            paths: paths.clone(),
+            catalog: resolved.catalog,
+            node: d.node.clone(),
+            hardware,
+            engines,
+            downloader: Downloader::from_env()?,
+            events,
+            cancel,
+            config: runner_config,
+        });
+        shakedown::stress::run_stress(&mut runner, plan_id, &config).await?
+    };
+    let _ = printer.await;
+
+    let dir = paths.reports().join(format!("plan-{}-stress", plan_id.0));
+    let (json_path, html_path) = shakedown::report::stress::write(&dir, &result)?;
+    println!(
+        "\nSaturation point: {} concurrent requests",
+        result
+            .saturation_point
+            .map_or_else(|| "none".to_owned(), |c| c.to_string())
+    );
+    println!("Stress report: {}", html_path.display());
+    println!("{}", json_path.display());
+    Ok(())
+}
+
+/// `shakedown prefix-cache`: sends a shared-prefix conversation and a control
+/// against one live engine, and reports whether the engine reuses its prompt cache.
+pub async fn prefix_cache(
+    engine: &str,
+    model: &str,
+    quant: &str,
+    context: &str,
+) -> anyhow::Result<()> {
+    let engine: EngineKind = engine.parse()?;
+    let quant: Quant = quant.parse()?;
+    let context: ContextLen = context.parse()?;
+
+    let paths = paths()?;
+    let mut store = open_store(&paths)?;
+    let d = discover_and_save(&paths, &mut store)?;
+    print!("{}", render::discovery_text(&d));
+    let (probes, _) = ensure_probes(&paths, &mut store, &d.node, false, false).await?;
+    for w in &probes.warnings {
+        eprintln!("probe warning: {w}");
+    }
+    let resolved = crate::resolve(&ConfigArgs::default(), d.profile.clone())?;
+    resolved
+        .catalog
+        .model(model)
+        .with_context(|| format!("{model} isn't in the catalogue"))?;
+    let (hardware, _) = hardware(Some(&store), &d.node);
+
+    let config = shakedown::prefix_cache::PrefixCacheConfig {
+        engine,
+        model: model.to_owned(),
+        quant,
+        context,
+    };
+    let (events, mut rx) = mpsc::unbounded_channel::<Event>();
+    let printer = tokio::spawn(async move {
+        while let Some(event) = rx.recv().await {
+            if let Some(line) = render::event_line(&event) {
+                println!("{line}");
+            }
+        }
+    });
+    let (_cancel_tx, cancel) = watch::channel(false);
+    let limits = &resolved.config.limits;
+    let runner_config = RunnerConfig::new(limits.per_run_timeout.to_duration(), limits.disk);
+    let engines = shakedown::core::EngineKind::ALL
+        .into_iter()
+        .filter_map(shakedown::engines::adapter)
+        .collect();
+    let result = {
+        let mut runner = Runner::new(RunnerParts {
+            store: &mut store,
+            paths: paths.clone(),
+            catalog: resolved.catalog,
+            node: d.node.clone(),
+            hardware,
+            engines,
+            downloader: Downloader::from_env()?,
+            events,
+            cancel,
+            config: runner_config,
+        });
+        shakedown::prefix_cache::run_prefix_cache_test(&mut runner, &config).await?
+    };
+    let _ = printer.await;
+
+    let dir = paths.reports().join("prefix-cache");
+    let (json_path, html_path) = shakedown::report::prefix_cache::write(&dir, &result)?;
+    match &result.verdict {
+        shakedown::prefix_cache::PrefixCacheVerdict::CacheReuseObserved { evidence } => {
+            println!("\nVerdict: prefix-cache reuse observed ({evidence})");
+        }
+        shakedown::prefix_cache::PrefixCacheVerdict::NoCacheReuseObserved { detail } => {
+            println!("\nVerdict: no prefix-cache reuse observed ({detail})");
+        }
+    }
+    println!("Prefix-cache report: {}", html_path.display());
+    println!("{}", json_path.display());
+    Ok(())
+}
+
+/// `shakedown sweep`: tries every quant the catalogue has for this model, and
+/// (llama.cpp only) every KV-cache type, comparing speed and memory.
+pub async fn sweep(
+    engine: &str,
+    model: &str,
+    context: &str,
+    concurrency: u32,
+) -> anyhow::Result<()> {
+    let engine: EngineKind = engine.parse()?;
+    let context: ContextLen = context.parse()?;
+
+    let paths = paths()?;
+    let mut store = open_store(&paths)?;
+    let d = discover_and_save(&paths, &mut store)?;
+    print!("{}", render::discovery_text(&d));
+    let (probes, _) = ensure_probes(&paths, &mut store, &d.node, false, false).await?;
+    for w in &probes.warnings {
+        eprintln!("probe warning: {w}");
+    }
+    let resolved = crate::resolve(&ConfigArgs::default(), d.profile.clone())?;
+    resolved
+        .catalog
+        .model(model)
+        .with_context(|| format!("{model} isn't in the catalogue"))?;
+    let (hardware, _) = hardware(Some(&store), &d.node);
+
+    let config = shakedown::sweep::SweepConfig {
+        engine,
+        model: model.to_owned(),
+        context,
+        concurrency,
+    };
+    let quant_specs = shakedown::sweep::build_quant_specs(&resolved.catalog, &config)?;
+    let kv_cache_spec = shakedown::sweep::build_kv_cache_spec(&resolved.catalog, &config)?;
+    let mut all_specs = quant_specs.clone();
+    if let Some(spec) = &kv_cache_spec
+        && !all_specs.iter().any(|s| s.id == spec.id)
+    {
+        all_specs.push(spec.clone());
+    }
+    let yaml = format!(
+        "# shakedown sweep\nengine: {engine}\nmodel: {model}\ncontext: {}\nconcurrency: {concurrency}\n",
+        context.0
+    );
+    let plan_id = store.save_plan(&yaml, &all_specs)?;
+    requeue_finished(&mut store, plan_id)?;
+
+    let (events, mut rx) = mpsc::unbounded_channel::<Event>();
+    let printer = tokio::spawn(async move {
+        while let Some(event) = rx.recv().await {
+            if let Some(line) = render::event_line(&event) {
+                println!("{line}");
+            }
+        }
+    });
+    let (cancel_tx, cancel) = watch::channel(false);
+    tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            eprintln!("\nStopping after the current run finishes (Ctrl-C again to force)...");
+            let _ = cancel_tx.send(true);
+            if tokio::signal::ctrl_c().await.is_ok() {
+                std::process::exit(130);
+            }
+        }
+    });
+    let limits = &resolved.config.limits;
+    let runner_config = RunnerConfig::new(limits.per_run_timeout.to_duration(), limits.disk);
+    let engines = shakedown::core::EngineKind::ALL
+        .into_iter()
+        .filter_map(shakedown::engines::adapter)
+        .collect();
+    let result = {
+        let mut runner = Runner::new(RunnerParts {
+            store: &mut store,
+            paths: paths.clone(),
+            catalog: resolved.catalog,
+            node: d.node.clone(),
+            hardware,
+            engines,
+            downloader: Downloader::from_env()?,
+            events,
+            cancel,
+            config: runner_config,
+        });
+        shakedown::sweep::run_sweep(
+            &mut runner,
+            plan_id,
+            &config,
+            &quant_specs,
+            kv_cache_spec.as_ref(),
+        )
+        .await?
+    };
+    let _ = printer.await;
+
+    let dir = paths.reports().join(format!("plan-{}-sweep", plan_id.0));
+    let (json_path, html_path) = shakedown::report::sweep::write(&dir, &result)?;
+    println!();
+    for run in &result.quant_runs {
+        println!("quant {}: {}", run.quant, run.status);
+    }
+    for run in &result.kv_cache_runs {
+        println!("kv-cache {}: {}", run.kv_cache_type, run.status);
+    }
+    println!("Sweep report: {}", html_path.display());
+    println!("{}", json_path.display());
+    Ok(())
+}
+
+/// `shakedown soak`: repeats one measurement until it fails, memory grows
+/// too far, or a budget runs out.
+pub async fn soak(
+    engine: &str,
+    model: &str,
+    quant: &str,
+    context: &str,
+    concurrency: u32,
+    max_iterations: u32,
+    max_duration: &str,
+) -> anyhow::Result<()> {
+    let engine: EngineKind = engine.parse()?;
+    let quant: Quant = quant.parse()?;
+    let context: ContextLen = context.parse()?;
+    let max_duration = max_duration.parse::<Millis>()?.to_duration();
+
+    let paths = paths()?;
+    let mut store = open_store(&paths)?;
+    let d = discover_and_save(&paths, &mut store)?;
+    print!("{}", render::discovery_text(&d));
+    let (probes, _) = ensure_probes(&paths, &mut store, &d.node, false, false).await?;
+    for w in &probes.warnings {
+        eprintln!("probe warning: {w}");
+    }
+    let resolved = crate::resolve(&ConfigArgs::default(), d.profile.clone())?;
+    resolved
+        .catalog
+        .model(model)
+        .with_context(|| format!("{model} isn't in the catalogue"))?;
+    let (hardware, _) = hardware(Some(&store), &d.node);
+
+    let config = shakedown::soak::SoakConfig {
+        engine,
+        model: model.to_owned(),
+        quant,
+        context,
+        concurrency,
+        max_iterations,
+        max_duration,
+    };
+    let spec = shakedown::soak::build_spec(&config);
+    let yaml = format!(
+        "# shakedown soak\nengine: {engine}\nmodel: {model}\nquant: {quant}\ncontext: {}\nconcurrency: {concurrency}\n",
+        context.0
+    );
+    let plan_id = store.save_plan(&yaml, std::slice::from_ref(&spec))?;
+    requeue_finished(&mut store, plan_id)?;
+
+    let (events, mut rx) = mpsc::unbounded_channel::<Event>();
+    let printer = tokio::spawn(async move {
+        while let Some(event) = rx.recv().await {
+            if let Some(line) = render::event_line(&event) {
+                println!("{line}");
+            }
+        }
+    });
+    let (cancel_tx, cancel) = watch::channel(false);
+    tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            eprintln!("\nStopping after the current iteration finishes (Ctrl-C again to force)...");
+            let _ = cancel_tx.send(true);
+            if tokio::signal::ctrl_c().await.is_ok() {
+                std::process::exit(130);
+            }
+        }
+    });
+    let limits = &resolved.config.limits;
+    let runner_config = RunnerConfig::new(limits.per_run_timeout.to_duration(), limits.disk);
+    let engines = shakedown::core::EngineKind::ALL
+        .into_iter()
+        .filter_map(shakedown::engines::adapter)
+        .collect();
+    let result = {
+        let mut runner = Runner::new(RunnerParts {
+            store: &mut store,
+            paths: paths.clone(),
+            catalog: resolved.catalog,
+            node: d.node.clone(),
+            hardware,
+            engines,
+            downloader: Downloader::from_env()?,
+            events,
+            cancel,
+            config: runner_config,
+        });
+        shakedown::soak::run_soak(&mut runner, plan_id, &config).await?
+    };
+    let _ = printer.await;
+
+    let dir = paths.reports().join(format!("plan-{}-soak", plan_id.0));
+    let (json_path, html_path) = shakedown::report::soak::write(&dir, &result)?;
+    println!("\nIterations run: {}", result.iterations.len());
+    println!("{}", soak_stopped_text(&result.stopped));
+    println!("Soak report: {}", html_path.display());
+    println!("{}", json_path.display());
+    Ok(())
+}
+
+fn soak_stopped_text(stopped: &shakedown::soak::SoakStopReason) -> String {
+    use shakedown::soak::SoakStopReason;
+    match stopped {
+        SoakStopReason::Failed(reason) => {
+            format!("Stopped: an iteration failed ({})", reason.code())
+        }
+        SoakStopReason::Skipped(reason) => {
+            format!("Stopped: an iteration was skipped ({})", reason.code())
+        }
+        SoakStopReason::MemoryGrowthDetected {
+            at_iteration,
+            first_bytes,
+            latest_bytes,
+            ratio,
+        } => format!(
+            "Stopped: peak memory grew to {:.0}% of the first iteration's ({first_bytes} -> {latest_bytes} bytes) by iteration {at_iteration}, a likely leak",
+            ratio * 100.0
+        ),
+        SoakStopReason::ReachedMaxIterations => "Stopped: reached the iteration limit".to_owned(),
+        SoakStopReason::ReachedMaxDuration => "Stopped: reached the duration limit".to_owned(),
+    }
 }
 
 fn requeue_finished(store: &mut Store, plan: PlanId) -> anyhow::Result<()> {

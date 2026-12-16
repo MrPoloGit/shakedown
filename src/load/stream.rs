@@ -93,9 +93,11 @@ impl StreamResult {
     }
 }
 
-/// Request body: raw completion (no chat template, so prompt length is exact),
-/// fixed length (`ignore_eos`) and no prompt cache, so repeats are comparable.
-pub fn body(endpoint: &Endpoint, request: &Request) -> Value {
+/// Request body: raw completion (no chat template, so prompt length is exact)
+/// and fixed length (`ignore_eos`). `cache_prompt` is false for every normal
+/// measurement, so repeats are comparable; the prefix-cache test is the one
+/// caller that sets it true, to observe the engine's own cache behavior.
+pub fn body(endpoint: &Endpoint, request: &Request, cache_prompt: bool) -> Value {
     let mut body = match endpoint.protocol {
         Protocol::OpenAi => json!({
             "model": endpoint.model,
@@ -105,7 +107,7 @@ pub fn body(endpoint: &Endpoint, request: &Request) -> Value {
             "stream": true,
             "stream_options": {"include_usage": true},
             "ignore_eos": true,
-            "cache_prompt": false,
+            "cache_prompt": cache_prompt,
         }),
         // `raw` keeps Ollama from wrapping the prompt in the chat template.
         Protocol::OllamaGenerate => json!({
@@ -131,12 +133,27 @@ fn completions_path(endpoint: &Endpoint) -> &'static str {
 }
 
 /// Sends one request and collects chunk timings. `stall` bounds the wait for
-/// each chunk, including the first.
+/// each chunk, including the first. Always asks the engine not to use its
+/// prompt cache, so repeats are comparable; see `stream_once_with_cache` for
+/// the one caller (the prefix-cache test) that needs the cache left on.
 pub async fn stream_once(
     client: &reqwest::Client,
     endpoint: &Endpoint,
     request: &Request,
     stall: Duration,
+) -> Result<StreamResult, StreamError> {
+    stream_once_with_cache(client, endpoint, request, stall, false).await
+}
+
+/// Like `stream_once`, but lets the caller choose whether the engine may use
+/// its prompt cache. Only meaningful for the prefix-cache test: every other
+/// measurement must leave the cache off.
+pub async fn stream_once_with_cache(
+    client: &reqwest::Client,
+    endpoint: &Endpoint,
+    request: &Request,
+    stall: Duration,
+    cache_prompt: bool,
 ) -> Result<StreamResult, StreamError> {
     let start = Instant::now();
     let send = client
@@ -145,7 +162,7 @@ pub async fn stream_once(
             endpoint.base_url,
             completions_path(endpoint)
         ))
-        .json(&body(endpoint, request))
+        .json(&body(endpoint, request, cache_prompt))
         .send();
     let response = tokio::time::timeout(stall, send)
         .await
@@ -565,6 +582,7 @@ mod tests {
                 prompt: "hi".to_owned(),
                 max_tokens: 9,
             },
+            false,
         );
         assert_eq!(sent["raw"], true, "no chat template around the prompt");
         assert_eq!(sent["options"]["num_predict"], 9);

@@ -65,7 +65,7 @@ impl Engine for LlamaCpp {
 
     fn args(&self, spec: &LaunchSpec) -> Vec<String> {
         let total_context = spec.context.saturating_mul(spec.slots.max(1));
-        [
+        let mut args: Vec<String> = [
             "--model",
             &spec.model.to_string_lossy(),
             "--host",
@@ -88,7 +88,20 @@ impl Engine for LlamaCpp {
         ]
         .iter()
         .map(|s| (*s).to_owned())
-        .collect()
+        .collect();
+        // Quantized KV cache needs flash attention; harmless (and often faster)
+        // to enable it for f16 too, so it's set whenever there's an override.
+        if let Some(kv) = spec.kv_cache_type {
+            args.extend([
+                "--flash-attn".to_owned(),
+                "on".to_owned(),
+                "--cache-type-k".to_owned(),
+                kv.as_str().to_owned(),
+                "--cache-type-v".to_owned(),
+                kv.as_str().to_owned(),
+            ]);
+        }
+        args
     }
 
     fn endpoint(&self, spec: &LaunchSpec) -> Endpoint {
@@ -204,10 +217,31 @@ mod tests {
             port: 9000,
             log_dir: "/logs".into(),
             model_sha256: String::new(),
+            kv_cache_type: None,
         };
         let args = engine.args(&spec).join(" ");
         assert!(args.contains("--ctx-size 32768 --parallel 4"), "{args}");
         assert!(args.contains("--fit off"), "{args}");
         assert!(args.contains("--host 127.0.0.1 --port 9000"), "{args}");
+        assert!(!args.contains("--cache-type-k"), "{args}");
+    }
+
+    #[test]
+    fn kv_cache_type_override_adds_flash_attn_and_cache_type_flags() {
+        use crate::engines::KvCacheType;
+        let engine = LlamaCpp::with_binary("llama-server");
+        let spec = LaunchSpec {
+            model: "/m/q.gguf".into(),
+            context: 8192,
+            slots: 1,
+            port: 9000,
+            log_dir: "/logs".into(),
+            model_sha256: String::new(),
+            kv_cache_type: Some(KvCacheType::Q8_0),
+        };
+        let args = engine.args(&spec).join(" ");
+        assert!(args.contains("--flash-attn on"), "{args}");
+        assert!(args.contains("--cache-type-k q8_0"), "{args}");
+        assert!(args.contains("--cache-type-v q8_0"), "{args}");
     }
 }
