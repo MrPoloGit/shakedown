@@ -36,13 +36,15 @@ impl Paths {
         Paths { root: root.into() }
     }
 
-    /// `$SHAKEDOWN_HOME`, or `~/.shakedown`.
+    /// `$SHAKEDOWN_HOME`, or `~/.shakedown`. Falls back to `USERPROFILE` when
+    /// `HOME` is unset, since that's what Windows sets instead.
     pub fn from_env() -> Result<Self, PathsError> {
         if let Some(root) = std::env::var_os(HOME_ENV).filter(|v| !v.is_empty()) {
             return Ok(Paths::new(root));
         }
         let home = std::env::var_os("HOME")
             .filter(|v| !v.is_empty())
+            .or_else(|| std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()))
             .ok_or(PathsError::NoHome)?;
         Ok(Paths::new(Path::new(&home).join(".shakedown")))
     }

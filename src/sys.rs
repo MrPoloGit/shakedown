@@ -1,5 +1,8 @@
-//! The few OS calls std doesn't offer. Together with the Metal probes, these are
-//! the only `unsafe` blocks in the crate; each is a single libc call.
+//! The few OS calls std doesn't offer. On Unix these are single libc calls
+//! (together with the Metal probes, the only `unsafe` in the crate); Windows
+//! has no equivalent syscalls exposed the same way, so it shells out to the
+//! built-in `taskkill`/`tasklist`, same as this project already does for
+//! other OS-specific lookups (e.g. `ps`, `df`).
 #![allow(unsafe_code)]
 
 use std::fs::File;
@@ -14,7 +17,9 @@ pub enum Signal {
     Kill,
 }
 
-/// Sends `signal` to `pid`. Fails with `NotFound` when the process is gone.
+/// Sends `signal` to `pid`. Fails with `NotFound` when the process is gone
+/// (Unix only; every caller discards this error anyway).
+#[cfg(unix)]
 pub fn send_signal(pid: u32, signal: Signal) -> io::Result<()> {
     let pid = libc::pid_t::try_from(pid)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "pid out of range"))?;
@@ -41,6 +46,7 @@ pub fn send_signal(pid: u32, signal: Signal) -> io::Result<()> {
 }
 
 /// True while a process with this pid exists (zombies included).
+#[cfg(unix)]
 pub fn is_alive(pid: u32) -> bool {
     let Ok(pid) = libc::pid_t::try_from(pid) else {
         return false;
@@ -51,6 +57,45 @@ pub fn is_alive(pid: u32) -> bool {
     // SAFETY: signal 0 only checks that the process exists.
     let rc = unsafe { libc::kill(pid, 0) };
     rc == 0 || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+/// Terminates `pid`. Windows has no remote graceful-terminate signal, so
+/// both `Signal::Term` and `Signal::Kill` force-kill immediately; the grace
+/// period a caller waits between them (see `EngineProcess::stop`) just has
+/// no effect here. Every caller discards this function's error anyway.
+#[cfg(windows)]
+pub fn send_signal(pid: u32, _signal: Signal) -> io::Result<()> {
+    if pid == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "refusing pid 0",
+        ));
+    }
+    let output = std::process::Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/F"])
+        .output()?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        ))
+    }
+}
+
+/// True while a process with this pid exists.
+#[cfg(windows)]
+pub fn is_alive(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    let Ok(out) = std::process::Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+        .output()
+    else {
+        return false;
+    };
+    String::from_utf8_lossy(&out.stdout).contains(&pid.to_string())
 }
 
 /// Turns off the page cache for reads and writes on `file`, so the SSD probe

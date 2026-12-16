@@ -2,7 +2,7 @@
 //! llama.cpp adapter launches it with llama-server's flags, waits for
 //! readiness, drives the load generator, classifies crashes, OOM and hangs,
 //! and stops it with nothing left behind.
-
+#![cfg(unix)]
 // Test helpers panic on purpose: a panic is the failure report.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

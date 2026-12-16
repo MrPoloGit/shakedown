@@ -54,3 +54,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --workspace --locked
+
+  # Native Windows isn't a supported target yet (phase 7) — this just keeps
+  # the build itself (and the parts of the test suite that aren't inherently
+  # Unix-shaped, e.g. the fake-engine process tests that wrap it in a shell
+  # script) from silently rotting on Windows while that's being built out.
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --workspace --locked
+      - run: cargo test --workspace --locked
