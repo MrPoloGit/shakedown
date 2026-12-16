@@ -61,7 +61,15 @@ pub async fn warm_up(
     Ok(text)
 }
 
-/// Runs every workload `repeats` times at the given concurrency.
+/// Relative spread of the relevant speed above which a workload is measured again.
+const MAX_SPREAD: f64 = 0.10;
+/// Extra rounds of repeats allowed per workload when the speed is noisy.
+const MAX_RERUNS: u32 = 2;
+
+type Repeat = (Vec<RequestStats>, Duration);
+
+/// Runs every workload `repeats` times at the given concurrency. A noisy workload
+/// is measured again (up to `MAX_RERUNS` times) and its steadiest round is kept.
 /// `progress` gets a short line after each repeat.
 pub async fn measure(
     client: &reqwest::Client,
@@ -73,34 +81,70 @@ pub async fn measure(
     let mut per_workload = Vec::new();
     let mut sample_text = String::new();
     for (i, w) in workloads.iter().enumerate() {
-        let mut repeats = Vec::new();
-        for repeat in 0..options.repeats.max(1) {
-            let (requests, wall, text) =
-                one_repeat(client, endpoint, i, w, repeat, options).await?;
-            if w.kind == WorkloadKind::GenerationHeavy || sample_text.is_empty() {
-                sample_text = text;
+        let mut best: Option<(f64, Vec<Repeat>)> = None;
+        let mut reruns = 0;
+        loop {
+            let mut repeats = Vec::new();
+            for repeat in 0..options.repeats.max(1) {
+                let (requests, wall, text) =
+                    one_repeat(client, endpoint, i, w, repeat + reruns * 100, options).await?;
+                if w.kind == WorkloadKind::GenerationHeavy || sample_text.is_empty() {
+                    sample_text = text;
+                }
+                let gen_mean = mean(
+                    &requests
+                        .iter()
+                        .map(|r| r.gen_tokens_per_s)
+                        .collect::<Vec<_>>(),
+                );
+                progress(format!(
+                    "{} repeat {}/{}: {:.1} tok/s generation",
+                    w.kind.as_str(),
+                    repeat + 1,
+                    options.repeats,
+                    gen_mean
+                ));
+                repeats.push((requests, wall));
             }
-            let gen_mean = mean(
-                &requests
-                    .iter()
-                    .map(|r| r.gen_tokens_per_s)
-                    .collect::<Vec<_>>(),
-            );
+            let spread = steadiness(w.kind, &repeats);
+            if best.as_ref().is_none_or(|(s, _)| spread < *s) {
+                best = Some((spread, repeats));
+            }
+            if spread <= MAX_SPREAD || reruns >= MAX_RERUNS {
+                break;
+            }
+            reruns += 1;
             progress(format!(
-                "{} repeat {}/{}: {:.1} tok/s generation",
+                "{} varied {:.0}% across repeats; measuring again ({reruns}/{MAX_RERUNS})",
                 w.kind.as_str(),
-                repeat + 1,
-                options.repeats,
-                gen_mean
+                spread * 100.0
             ));
-            repeats.push((requests, wall));
         }
-        per_workload.push((*w, aggregate(w, &repeats, options.concurrency)));
+        let (_, repeats) = best.unwrap_or_default();
+        per_workload.push((*w, aggregate(w, &repeats, options.concurrency, reruns)));
     }
     Ok(Measured {
         metrics: summarize(&per_workload),
         sample_text,
     })
+}
+
+/// How much the speed that matters for this workload varied across its repeats.
+fn steadiness(kind: WorkloadKind, repeats: &[Repeat]) -> f64 {
+    let per_repeat: Vec<f64> = repeats
+        .iter()
+        .map(|(r, _)| {
+            let speeds: Vec<f64> = r
+                .iter()
+                .map(|s| match kind {
+                    WorkloadKind::PromptHeavy => s.prompt_tokens_per_s,
+                    _ => s.gen_tokens_per_s,
+                })
+                .collect();
+            mean(&speeds)
+        })
+        .collect();
+    relative_spread(&per_repeat)
 }
 
 async fn one_repeat(
@@ -131,6 +175,7 @@ async fn one_repeat(
     let mut text = String::new();
     for (result, prompt) in results.into_iter().zip(&prompts) {
         let result = result?;
+        result.ensure_uncached()?;
         let prompt_tokens = result
             .prompt_tokens
             .or(prompt.tokens)
@@ -152,12 +197,17 @@ fn aggregate(
     w: &Workload,
     repeats: &[(Vec<RequestStats>, Duration)],
     concurrency: u32,
+    reruns: u32,
 ) -> WorkloadMetrics {
     let all: Vec<&RequestStats> = repeats.iter().flat_map(|(r, _)| r).collect();
     let field = |f: fn(&RequestStats) -> f64| all.iter().map(|r| f(r)).collect::<Vec<_>>();
     let repeat_gen: Vec<f64> = repeats
         .iter()
         .map(|(r, _)| mean(&r.iter().map(|s| s.gen_tokens_per_s).collect::<Vec<_>>()))
+        .collect();
+    let repeat_prompt: Vec<f64> = repeats
+        .iter()
+        .map(|(r, _)| mean(&r.iter().map(|s| s.prompt_tokens_per_s).collect::<Vec<_>>()))
         .collect();
     let totals: Vec<f64> = repeats
         .iter()
@@ -176,11 +226,13 @@ fn aggregate(
         prompt_tokens: all.first().map_or(w.prompt_tokens, |r| r.prompt_tokens),
         gen_tokens: all.first().map_or(w.gen_tokens, |r| r.gen_tokens),
         repeats: repeats.len() as u32,
+        reruns,
         concurrency,
         prompt_tokens_per_s: TokensPerSec(mean(&field(|r| r.prompt_tokens_per_s))),
         gen_tokens_per_s: TokensPerSec(mean(&repeat_gen)),
         total_tokens_per_s: TokensPerSec(mean(&totals)),
         gen_spread: relative_spread(&repeat_gen),
+        prompt_spread: relative_spread(&repeat_prompt),
         ttft_p50: Millis(percentile(&ttft, 50.0)),
         ttft_p95: Millis(percentile(&ttft, 95.0)),
         inter_token_p50: Millis(percentile(&inter, 50.0)),
@@ -211,5 +263,52 @@ fn summarize(per_workload: &[(Workload, WorkloadMetrics)]) -> Metrics {
         gen_spread: gen_heavy.map(|m| m.gen_spread),
         workloads: per_workload.iter().map(|(_, m)| m.clone()).collect(),
         ..Metrics::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn repeat(prompt_speed: f64, gen_speed: f64) -> Repeat {
+        let stats = RequestStats {
+            prompt_tokens: 100,
+            gen_tokens: 16,
+            ttft_ms: 10.0,
+            prompt_tokens_per_s: prompt_speed,
+            gen_tokens_per_s: gen_speed,
+            inter_token_ms: Vec::new(),
+            total: Duration::from_secs(1),
+        };
+        (vec![stats], Duration::from_secs(1))
+    }
+
+    #[test]
+    fn steady_speeds_are_not_remeasured_and_noisy_ones_are() {
+        let steady = [
+            repeat(900.0, 70.0),
+            repeat(905.0, 71.0),
+            repeat(898.0, 70.5),
+        ];
+        let noisy = [
+            repeat(900.0, 50.0),
+            repeat(905.0, 71.0),
+            repeat(898.0, 90.0),
+        ];
+        assert!(steadiness(WorkloadKind::GenerationHeavy, &steady) < MAX_SPREAD);
+        assert!(steadiness(WorkloadKind::GenerationHeavy, &noisy) > MAX_SPREAD);
+    }
+
+    #[test]
+    fn each_workload_is_judged_by_its_own_speed() {
+        // Generation speed is wild but prompt speed is steady: a prompt-heavy
+        // run only generates a few tokens, so its generation speed doesn't matter.
+        let repeats = [
+            repeat(900.0, 50.0),
+            repeat(905.0, 71.0),
+            repeat(898.0, 90.0),
+        ];
+        assert!(steadiness(WorkloadKind::PromptHeavy, &repeats) < MAX_SPREAD);
+        assert!(steadiness(WorkloadKind::Mixed, &repeats) > MAX_SPREAD);
     }
 }

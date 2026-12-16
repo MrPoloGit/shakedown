@@ -59,6 +59,7 @@ fn start(name: &str, extra: &str) -> Launched {
         slots: 2,
         port: free_port().unwrap(),
         log_dir: dir.join("logs"),
+        model_sha256: String::new(),
     };
     let process = launch(&engine, &binary, &spec).unwrap();
     let endpoint = engine.endpoint(&spec);

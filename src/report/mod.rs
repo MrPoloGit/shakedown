@@ -2,6 +2,8 @@
 //! exports with plain numbers and units in the key names.
 
 mod html;
+pub mod llama_benchy;
+pub mod summary;
 
 use std::path::{Path, PathBuf};
 
@@ -52,6 +54,8 @@ pub struct WorkloadRow {
     pub total_tokens_per_s: f64,
     /// Relative spread of generation speed.
     pub gen_spread: f64,
+    /// Relative spread of prompt speed.
+    pub prompt_spread: f64,
     /// Median time to first token.
     pub ttft_p50_ms: f64,
     /// 95th percentile time to first token.
@@ -132,6 +136,12 @@ pub struct RunRow {
     /// Predicted memory need.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub predicted_mem_bytes: Option<u64>,
+    /// Size of the weights the engine loaded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weights_bytes: Option<u64>,
+    /// Weight bits per parameter, from the file size and the model's parameter count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bits_per_weight: Option<f64>,
     /// Memory limit predictions used.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mem_limit_bytes: Option<u64>,
@@ -170,6 +180,12 @@ pub struct ReportData {
     pub resolved_config: String,
     /// Runs in plan order.
     pub runs: Vec<RunRow>,
+    /// The same model on several engines, side by side.
+    pub comparisons: Vec<summary::Comparison>,
+    /// The best engine for each goal.
+    pub best_for: Vec<summary::BestFor>,
+    /// How far predictions were from measurements, per engine.
+    pub prediction_accuracy: Vec<summary::Accuracy>,
 }
 
 /// Reads a plan's results from the store.
@@ -195,6 +211,10 @@ pub fn collect(store: &Store, plan: PlanId, node_name: &str) -> Result<ReportDat
             logs,
         ));
     }
+    add_bits_per_weight(&mut runs);
+    let comparisons = summary::comparisons(&runs);
+    let best_for = summary::best_for(&runs);
+    let prediction_accuracy = summary::prediction_accuracy(&runs);
     Ok(ReportData {
         schema_version: REPORT_SCHEMA_VERSION,
         plan_id: plan.0,
@@ -203,7 +223,23 @@ pub fn collect(store: &Store, plan: PlanId, node_name: &str) -> Result<ReportDat
         probes,
         resolved_config,
         runs,
+        comparisons,
+        best_for,
+        prediction_accuracy,
     })
+}
+
+/// Fills in bits per weight from each run's weight size and the catalogue's parameter count.
+fn add_bits_per_weight(runs: &mut [RunRow]) {
+    let Ok(catalog) = crate::models::Catalog::builtin() else {
+        return;
+    };
+    for run in runs {
+        let params = catalog.model(&run.model).map(|m| m.params_b);
+        if let (Some(bytes), Ok(params)) = (run.weights_bytes, params) {
+            run.bits_per_weight = Some(bytes as f64 * 8.0 / (params * 1e9));
+        }
+    }
 }
 
 fn row(
@@ -253,6 +289,8 @@ fn row(
         predicted_gen_tokens_per_s: prediction.map(|p| p.gen_tokens_per_s.0),
         predicted_prompt_tokens_per_s: prediction.map(|p| p.prompt_tokens_per_s.0),
         predicted_mem_bytes: prediction.map(|p| p.fit.total.0),
+        weights_bytes: prediction.map(|p| p.fit.weights.0),
+        bits_per_weight: None,
         mem_limit_bytes: prediction.map(|p| p.fit.limit.0),
         workloads: m
             .workloads
@@ -265,6 +303,7 @@ fn row(
                 gen_tokens_per_s: w.gen_tokens_per_s.0,
                 total_tokens_per_s: w.total_tokens_per_s.0,
                 gen_spread: w.gen_spread,
+                prompt_spread: w.prompt_spread,
                 ttft_p50_ms: w.ttft_p50.0,
                 ttft_p95_ms: w.ttft_p95.0,
             })
@@ -375,10 +414,12 @@ pub fn write_all(dir: &Path, data: &ReportData) -> Result<Vec<PathBuf>, ReportEr
         path: dir.to_owned(),
         source,
     })?;
+    let llama_benchy_json = llama_benchy::to_llama_benchy(data).unwrap_or_default();
     let files = [
         ("index.html", to_html(data)),
         ("results.json", to_json(data)?),
         ("results.csv", to_csv(data)),
+        ("results-llama-benchy.json", llama_benchy_json),
     ];
     let mut written = Vec::new();
     for (name, content) in files {

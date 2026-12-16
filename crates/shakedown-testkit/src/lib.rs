@@ -84,10 +84,12 @@ struct Shared {
     config: FakeConfig,
     started: Instant,
     crash: watch::Sender<bool>,
+    completions: std::sync::atomic::AtomicUsize,
 }
 
 /// A running fake server. Stops when dropped.
 pub struct FakeServer {
+    shared: Arc<Shared>,
     addr: SocketAddr,
     crashed: watch::Receiver<bool>,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
@@ -109,6 +111,7 @@ impl FakeServer {
             config,
             started: Instant::now(),
             crash,
+            completions: std::sync::atomic::AtomicUsize::new(0),
         });
         let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
         let mut crash_rx = crashed.clone();
@@ -118,13 +121,15 @@ impl FakeServer {
                 _ = crash_rx.wait_for(|c| *c) => {}
             }
         };
+        let served = Arc::clone(&shared);
         let task = tokio::spawn(async move {
             // Serve errors only happen on accept failures; tests notice via requests.
-            let _ = axum::serve(listener, router(shared))
+            let _ = axum::serve(listener, router(served))
                 .with_graceful_shutdown(shutdown)
                 .await;
         });
         Ok(FakeServer {
+            shared,
             addr,
             crashed,
             stop: Some(stop),
@@ -140,6 +145,13 @@ impl FakeServer {
     /// Base URL, e.g. `http://127.0.0.1:54321`.
     pub fn base_url(&self) -> String {
         format!("http://{}", self.addr)
+    }
+
+    /// Completion requests received so far.
+    pub fn requests(&self) -> usize {
+        self.shared
+            .completions
+            .load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// True once a `Crash` fault has fired.
@@ -247,6 +259,9 @@ async fn completion(state: State<Arc<Shared>>, body: axum::Json<CompletionReques
 }
 
 async fn respond(shared: Arc<Shared>, req: CompletionRequest, api: Api) -> Response {
+    shared
+        .completions
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     if shared.started.elapsed() < shared.config.startup_delay {
         let body = json!({"error": {"message": "Loading model", "type": "unavailable_error"}});
         return (StatusCode::SERVICE_UNAVAILABLE, axum::Json(body)).into_response();
@@ -264,9 +279,11 @@ async fn respond(shared: Arc<Shared>, req: CompletionRequest, api: Api) -> Respo
     }
 }
 
+/// The first token answers every easy sanity question correctly, as a working model would.
 fn token_text(config: &FakeConfig, index: usize) -> String {
     match config.fault {
         Fault::Garbage => ["\u{fffd}", "<unk>", "ĠĠ", "###", "\u{0}"][index % 5].to_owned(),
+        _ if index == 0 => "Paris 12 blue H2O ".to_owned(),
         _ => format!("tok{index} "),
     }
 }

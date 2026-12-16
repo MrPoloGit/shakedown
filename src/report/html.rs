@@ -51,6 +51,9 @@ pub fn render(data: &ReportData) -> String {
         escape(&data.planned_at)
     );
     hardware(&mut out, data);
+    best_for(&mut out, data);
+    comparisons(&mut out, data);
+    accuracy(&mut out, data);
     results(&mut out, &data.runs);
     failures(&mut out, &data.runs);
     let _ = write!(
@@ -93,6 +96,89 @@ fn hardware(out: &mut String, data: &ReportData) {
         for warning in &p.warnings {
             row("Probe warning", warning.clone());
         }
+    }
+    out.push_str("</table>\n");
+}
+
+fn best_for(out: &mut String, data: &ReportData) {
+    if data.best_for.is_empty() {
+        return;
+    }
+    out.push_str(
+        "<h2>Best for…</h2><div class=\"scroll\"><table><tr><th>Model</th><th>Goal</th>\
+         <th>Best engine</th><th>Result</th><th>Next best</th></tr>",
+    );
+    for b in &data.best_for {
+        let _ = write!(
+            out,
+            "<tr><td>{}</td><td>{}</td><td><strong>{}</strong></td><td class=\"n\">{}</td>\
+             <td class=\"muted\">{}</td></tr>",
+            escape(&b.model),
+            escape(&b.goal),
+            escape(&b.engine),
+            escape(&b.value),
+            escape(b.margin.as_deref().unwrap_or("")),
+        );
+    }
+    out.push_str("</table></div>\n");
+}
+
+fn comparisons(out: &mut String, data: &ReportData) {
+    for c in &data.comparisons {
+        let _ = write!(
+            out,
+            "<h2>{} {} · {} context · {} user{}</h2>",
+            escape(&c.model),
+            escape(&c.quant),
+            c.context_tokens,
+            c.concurrency,
+            if c.concurrency == 1 { "" } else { "s" }
+        );
+        if let Some(note) = &c.format_note {
+            let _ = write!(out, "<p class=\"muted\">{}</p>", escape(note));
+        }
+        out.push_str(
+            "<div class=\"scroll\"><table><tr><th>Engine</th><th>Format</th><th>Bits/weight</th>\
+             <th>Generation tok/s</th><th>Prompt tok/s</th><th>First token ms</th>\
+             <th>Memory GB</th></tr>",
+        );
+        for x in &c.contenders {
+            let _ = write!(
+                out,
+                "<tr><td>{}</td><td>{}</td><td class=\"n\">{}</td><td class=\"n\">{}</td>\
+                 <td class=\"n\">{}</td><td class=\"n\">{}</td><td class=\"n\">{}</td></tr>",
+                escape(&x.engine),
+                escape(&x.format),
+                num(x.bits_per_weight, 1),
+                num(x.gen_tokens_per_s, 1),
+                num(x.prompt_tokens_per_s, 0),
+                num(x.ttft_p50_ms, 0),
+                gb(x.peak_mem_bytes),
+            );
+        }
+        out.push_str("</table></div>\n");
+    }
+}
+
+fn accuracy(out: &mut String, data: &ReportData) {
+    if data.prediction_accuracy.is_empty() {
+        return;
+    }
+    out.push_str(
+        "<h2>Prediction accuracy</h2><p class=\"muted\">Mean absolute error of the speed \
+         predicted before each run, as a share of what was measured.</p>\
+         <table><tr><th>Engine</th><th>Runs</th><th>Generation</th><th>Prompt</th></tr>",
+    );
+    for a in &data.prediction_accuracy {
+        let _ = write!(
+            out,
+            "<tr><td>{}</td><td class=\"n\">{}</td><td class=\"n\">{:.0}%</td>\
+             <td class=\"n\">{:.0}%</td></tr>",
+            escape(&a.engine),
+            a.runs,
+            a.gen_error * 100.0,
+            a.prompt_error * 100.0,
+        );
     }
     out.push_str("</table>\n");
 }

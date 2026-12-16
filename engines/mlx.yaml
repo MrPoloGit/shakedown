@@ -1,0 +1,7 @@
+# The MLX engine is a Python package installed into its own environment from a
+# lockfile with hashes (`mlx-requirements.txt`, from `uv pip compile --generate-hashes`).
+mlx:
+  package: mlx-lm
+  version: 0.32.2
+  python: 3.12.16
+  entry: mlx_lm.server

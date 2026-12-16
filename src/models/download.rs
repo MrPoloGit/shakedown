@@ -364,6 +364,7 @@ mod tests {
             file: "m.gguf".into(),
             size_bytes: 1,
             sha256: "b".repeat(64),
+            extra_files: Vec::new(),
         };
         assert_eq!(
             d.model_spec(&source).url,

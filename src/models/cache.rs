@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
-use crate::core::Bytes;
+use crate::core::{Bytes, ModelFormat};
 use crate::models::ModelSource;
 use crate::models::download::{self, Downloader};
 use crate::paths::Paths;
@@ -75,6 +75,28 @@ pub fn model_path(paths: &Paths, source: &ModelSource) -> PathBuf {
         .join(source.repo.replace('/', "--"))
         .join(&source.revision)
         .join(&source.file)
+}
+
+/// The directory holding all of a source's files.
+pub fn model_dir(paths: &Paths, source: &ModelSource) -> PathBuf {
+    paths
+        .models()
+        .join(source.repo.replace('/', "--"))
+        .join(&source.revision)
+}
+
+/// Where the engine finds the model: the directory for MLX, the file otherwise.
+pub fn launch_path(paths: &Paths, source: &ModelSource) -> PathBuf {
+    match source.format {
+        ModelFormat::Mlx => model_dir(paths, source),
+        _ => model_path(paths, source),
+    }
+}
+
+/// Every file path of a source.
+pub fn source_paths(paths: &Paths, source: &ModelSource) -> Vec<PathBuf> {
+    let dir = model_dir(paths, source);
+    source.files().iter().map(|f| dir.join(&f.file)).collect()
 }
 
 /// Total size of model files shakedown owns and that still exist.
@@ -148,14 +170,48 @@ pub fn make_room(
     Ok(removed)
 }
 
-/// Makes sure a model file is present and verified, downloading if needed.
-/// `free_space` reports free bytes on the cache drive.
+/// True when every file of the source is recorded as ours and on disk.
+pub fn is_present(store: &Store, paths: &Paths, source: &ModelSource) -> Result<bool, CacheError> {
+    for file in source.files() {
+        let path = model_dir(paths, source).join(&file.file);
+        let owned = store.owned_file(&path)?;
+        if !path.exists() || owned.is_none_or(|o| o.sha256 != file.sha256) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Makes sure every file of a source is present and verified, downloading what is
+/// missing. `progress(done, total)` counts bytes across all files. Returns the
+/// path the engine launches with.
 pub async fn ensure_model(
     store: &mut Store,
     downloader: &Downloader,
     paths: &Paths,
     source: &ModelSource,
     free_space: impl Fn(&Path) -> Option<u64>,
+    mut progress: impl FnMut(u64, u64) + Send,
+) -> Result<PathBuf, CacheError> {
+    let total = source.total_size();
+    let mut before = 0u64;
+    for file in source.files() {
+        let single = source.single(&file);
+        ensure_file(store, downloader, paths, &single, &free_space, |done, _| {
+            progress(before + done, total);
+        })
+        .await?;
+        before += file.size_bytes;
+    }
+    Ok(launch_path(paths, source))
+}
+
+async fn ensure_file(
+    store: &mut Store,
+    downloader: &Downloader,
+    paths: &Paths,
+    source: &ModelSource,
+    free_space: &impl Fn(&Path) -> Option<u64>,
     progress: impl FnMut(u64, u64) + Send,
 ) -> Result<PathBuf, CacheError> {
     let path = model_path(paths, source);

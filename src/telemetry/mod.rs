@@ -113,15 +113,47 @@ async fn sample(
     summary.samples += 1;
 }
 
-/// Resident memory of a process, from `ps`.
+/// Resident memory of a process and everything it started, from `ps`. Engines
+/// like Ollama keep the model in a child process, so the parent alone says little.
 pub async fn process_rss(pid: u32) -> Option<Bytes> {
     let out = tokio::process::Command::new("ps")
-        .args(["-o", "rss=", "-p", &pid.to_string()])
+        .args(["-Ao", "pid=,ppid=,rss="])
         .output()
         .await
         .ok()?;
-    let kib: u64 = String::from_utf8_lossy(&out.stdout).trim().parse().ok()?;
-    Some(Bytes(kib * 1024))
+    tree_rss(&String::from_utf8_lossy(&out.stdout), pid)
+}
+
+/// Sums `rss` over `root` and its descendants in `ps -Ao pid=,ppid=,rss=` output.
+/// `None` when `root` isn't listed.
+pub fn tree_rss(text: &str, root: u32) -> Option<Bytes> {
+    let rows: Vec<(u32, u32, u64)> = text
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            Some((
+                fields.next()?.parse().ok()?,
+                fields.next()?.parse().ok()?,
+                fields.next()?.parse().ok()?,
+            ))
+        })
+        .collect();
+    rows.iter().find(|r| r.0 == root)?;
+    let mut members = vec![root];
+    let mut total_kib = 0u64;
+    let mut next = 0;
+    while next < members.len() {
+        let parent = members[next];
+        next += 1;
+        for &(pid, ppid, rss) in &rows {
+            if pid == parent {
+                total_kib += rss;
+            } else if ppid == parent && !members.contains(&pid) {
+                members.push(pid);
+            }
+        }
+    }
+    Some(Bytes(total_kib * 1024))
 }
 
 /// Warnings about a busy machine before a run: memory pressure and big processes.
@@ -197,6 +229,16 @@ pub async fn wait_memory_settled(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tree_rss_sums_the_process_and_its_descendants_only() {
+        // pid ppid rss(KiB): 10 has children 11 and 12; 12 has child 13; 20 is unrelated.
+        let ps = "10 1 100\n11 10 200\n12 10 300\n13 12 400\n20 1 9999\n";
+        assert_eq!(tree_rss(ps, 10), Some(Bytes(1000 * 1024)));
+        assert_eq!(tree_rss(ps, 12), Some(Bytes(700 * 1024)));
+        assert_eq!(tree_rss(ps, 13), Some(Bytes(400 * 1024)));
+        assert_eq!(tree_rss(ps, 99), None, "a process that isn't listed");
+    }
 
     #[test]
     fn names_only_big_processes_biggest_first() {

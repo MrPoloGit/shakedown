@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::core::{EngineKind, FailureReason, NodeInfo};
-use crate::engines::{Endpoint, Engine, LaunchSpec, Release, pinned_release};
+use crate::engines::{Endpoint, Engine, LaunchSpec, Protocol, Release, pinned_release};
 
 /// The llama.cpp adapter.
 #[derive(Debug, Clone)]
@@ -95,7 +95,11 @@ impl Engine for LlamaCpp {
         Endpoint {
             base_url: format!("http://127.0.0.1:{}", spec.port),
             model: "default".to_owned(),
+            protocol: Protocol::OpenAi,
+            health_path: "/health".to_owned(),
             tokenize_path: Some("/tokenize".to_owned()),
+            extra_body: None,
+            keeps_prompt_cache: false,
         }
     }
 
@@ -199,6 +203,7 @@ mod tests {
             slots: 4,
             port: 9000,
             log_dir: "/logs".into(),
+            model_sha256: String::new(),
         };
         let args = engine.args(&spec).join(" ");
         assert!(args.contains("--ctx-size 32768 --parallel 4"), "{args}");

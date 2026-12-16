@@ -3,7 +3,11 @@
 
 pub mod install;
 pub mod llamacpp;
+pub mod mlx;
+pub mod ollama;
 pub mod process;
+pub mod pyenv;
+pub mod uv;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -14,6 +18,7 @@ use thiserror::Error;
 use crate::core::{EngineKind, FailureReason, NodeInfo};
 
 pub use process::{EngineProcess, StopOutcome};
+pub use pyenv::PythonEnv;
 
 const RELEASES: &str = include_str!("../../engines/releases.yaml");
 
@@ -72,9 +77,14 @@ impl Release {
 
 /// The pinned release of an engine from `engines/releases.yaml`.
 pub fn pinned_release(kind: EngineKind) -> Option<Release> {
+    pinned_tool(kind.as_str())
+}
+
+/// The pinned release of any named tool in `engines/releases.yaml`, e.g. `uv`.
+pub fn pinned_tool(name: &str) -> Option<Release> {
     let all: std::collections::BTreeMap<String, Release> =
         serde_yaml_ng::from_str(RELEASES).ok()?;
-    all.get(kind.as_str()).cloned()
+    all.get(name).cloned()
 }
 
 /// What a launch needs.
@@ -90,6 +100,19 @@ pub struct LaunchSpec {
     pub port: u16,
     /// Where logs go.
     pub log_dir: PathBuf,
+    /// SHA-256 of the model's main file; engines that import models name them by it.
+    pub model_sha256: String,
+}
+
+/// Which HTTP API an engine's completions use.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Protocol {
+    /// `POST /v1/completions` with server-sent events.
+    #[default]
+    OpenAi,
+    /// Ollama's `POST /api/generate` in raw mode, with one JSON object per line.
+    /// Its OpenAI endpoint wraps prompts in the model's chat template.
+    OllamaGenerate,
 }
 
 /// How to talk to a running engine.
@@ -99,8 +122,36 @@ pub struct Endpoint {
     pub base_url: String,
     /// Model name to send in requests.
     pub model: String,
+    /// The completions API to use.
+    pub protocol: Protocol,
+    /// Path that answers 200 once the server is up, e.g. `/health`.
+    pub health_path: String,
     /// Path of a llama.cpp-style `/tokenize` endpoint, if the engine has one.
     pub tokenize_path: Option<String>,
+    /// Fields added to every completion request, e.g. to stop early end-of-text.
+    pub extra_body: Option<serde_json::Value>,
+    /// The engine keeps prompts between requests and can't be told not to, so a
+    /// measured prompt must never be sent before the measurement itself.
+    pub keeps_prompt_cache: bool,
+}
+
+/// A request made once the server is up, before the warmup (importing a model, loading it).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetupRequest {
+    /// URL path, e.g. `/api/create`.
+    pub path: String,
+    /// JSON body.
+    pub body: serde_json::Value,
+}
+
+/// What an engine needs prepared around its launch.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Setup {
+    /// Files to link into the engine's private directories before it starts, as
+    /// `(existing file, link)`. Hard links, so the model isn't copied.
+    pub links: Vec<(PathBuf, PathBuf)>,
+    /// Requests sent in order after the server answers.
+    pub requests: Vec<SetupRequest>,
 }
 
 /// One engine adapter.
@@ -115,6 +166,18 @@ pub trait Engine: Send + Sync {
     fn release(&self) -> Option<&Release>;
     /// A binary to use instead of installing (e.g. the user's own build).
     fn binary_override(&self) -> Option<&Path>;
+    /// A Python environment to build instead of downloading a binary.
+    fn python_env(&self) -> Option<&PythonEnv> {
+        None
+    }
+    /// Links and requests that prepare the model for this engine.
+    fn setup(&self, _spec: &LaunchSpec) -> Setup {
+        Setup::default()
+    }
+    /// Environment variables for the launched process, on top of shakedown's own.
+    fn env(&self, _spec: &LaunchSpec) -> Vec<(String, String)> {
+        Vec::new()
+    }
     /// Command-line arguments for a launch.
     fn args(&self, spec: &LaunchSpec) -> Vec<String>;
     /// The endpoint once launched.
@@ -125,10 +188,12 @@ pub trait Engine: Send + Sync {
     fn log_shows_out_of_memory(&self, logs: &str) -> bool;
 }
 
-/// Adapters available in this build. Phase 1 has llama.cpp only.
+/// Adapters available in this build: llama.cpp, MLX and Ollama.
 pub fn adapter(kind: EngineKind) -> Option<Box<dyn Engine>> {
     match kind {
         EngineKind::LlamaCpp => Some(Box::new(llamacpp::LlamaCpp::pinned()?)),
+        EngineKind::Mlx => Some(Box::new(mlx::Mlx::pinned()?)),
+        EngineKind::Ollama => Some(Box::new(ollama::Ollama::pinned()?)),
         _ => None,
     }
 }
@@ -139,12 +204,12 @@ pub fn launch(
     binary: &Path,
     spec: &LaunchSpec,
 ) -> Result<EngineProcess, EngineError> {
-    EngineProcess::spawn(binary, &engine.args(spec), &spec.log_dir).map_err(|source| {
-        EngineError::Spawn {
+    EngineProcess::spawn(binary, &engine.args(spec), &engine.env(spec), &spec.log_dir).map_err(
+        |source| EngineError::Spawn {
             program: binary.to_owned(),
             source,
-        }
-    })
+        },
+    )
 }
 
 /// Why waiting for readiness ended badly.
@@ -156,7 +221,7 @@ pub enum NotReady {
     Timeout,
 }
 
-/// Polls `/health` until it answers 200, the process exits, or `timeout` passes.
+/// Polls the health path until it answers 200, the process exits, or `timeout` passes.
 pub async fn wait_ready(
     engine: &dyn Engine,
     process: &mut EngineProcess,
@@ -164,7 +229,7 @@ pub async fn wait_ready(
     timeout: Duration,
 ) -> Result<(), NotReady> {
     let client = reqwest::Client::new();
-    let url = format!("{}/health", endpoint.base_url);
+    let url = format!("{}{}", endpoint.base_url, endpoint.health_path);
     let deadline = tokio::time::Instant::now() + timeout;
     loop {
         if let Some(code) = process.exit_status() {
@@ -187,6 +252,47 @@ pub async fn wait_ready(
     }
 }
 
+/// Links the files a setup asks for. Falls back to copying where a hard link isn't
+/// possible (another volume).
+pub fn apply_links(setup: &Setup) -> std::io::Result<()> {
+    for (from, to) in &setup.links {
+        if let Some(dir) = to.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let _ = std::fs::remove_file(to);
+        if std::fs::hard_link(from, to).is_err() {
+            std::fs::copy(from, to)?;
+        }
+    }
+    Ok(())
+}
+
+/// Sends the setup requests in order; each must succeed.
+pub async fn run_setup_requests(
+    setup: &Setup,
+    endpoint: &Endpoint,
+    timeout: Duration,
+) -> Result<(), String> {
+    let client = reqwest::Client::new();
+    for request in &setup.requests {
+        let url = format!("{}{}", endpoint.base_url, request.path);
+        let response = client
+            .post(&url)
+            .json(&request.body)
+            .timeout(timeout)
+            .send()
+            .await
+            .map_err(|e| format!("{} failed: {e}", request.path))?;
+        if !response.status().is_success() {
+            let status = response.status();
+            let text = response.text().await.unwrap_or_default();
+            let text: String = text.chars().take(300).collect();
+            return Err(format!("{} answered {status}: {text}", request.path));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,8 +311,10 @@ mod tests {
     }
 
     #[test]
-    fn only_llama_cpp_has_an_adapter_in_phase_1() {
-        assert!(adapter(EngineKind::LlamaCpp).is_some());
-        assert!(adapter(EngineKind::Mlx).is_none());
+    fn the_three_phase_2_engines_have_adapters() {
+        for kind in [EngineKind::LlamaCpp, EngineKind::Mlx, EngineKind::Ollama] {
+            assert!(adapter(kind).is_some(), "{kind}");
+        }
+        assert!(adapter(EngineKind::Vllm).is_none());
     }
 }

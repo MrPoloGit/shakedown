@@ -15,7 +15,7 @@ use tokio::sync::watch;
 use crate::core::{Bytes, FailureReason, Millis, NodeInfo, RunSpec, RunStatus, SkipReason};
 use crate::engines::{Engine, process::kill_leftover};
 use crate::models::Catalog;
-use crate::models::cache::model_path;
+use crate::models::cache::source_paths;
 use crate::models::download::Downloader;
 use crate::paths::Paths;
 use crate::predict::{Calibration, Hardware, Prediction, predict};
@@ -283,7 +283,7 @@ impl<'a> Runner<'a> {
         let unsupported = |detail: String| Ok(Some(SkipReason::Unsupported { detail }));
         let Some(engine) = self.engine(spec) else {
             return unsupported(format!(
-                "no {} adapter in this build yet (phase 1 has llama.cpp)",
+                "no {} adapter in this build yet (available: llama.cpp, mlx)",
                 spec.axes.engine
             ));
         };
@@ -404,8 +404,9 @@ impl<'a> Runner<'a> {
             .filter_map(|r| {
                 let model = self.catalog.model(&r.spec.axes.model).ok()?;
                 let source = model.source(r.spec.format, r.spec.axes.quant)?;
-                Some(model_path(&self.paths, source))
+                Some(source_paths(&self.paths, source))
             })
+            .flatten()
             .collect())
     }
 

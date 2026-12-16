@@ -35,12 +35,18 @@ impl EngineProcess {
     /// Starts `program` with `args`, logging to `<log_dir>/engine-{stdout,stderr}.log`.
     /// The process gets its own process group, so a terminal Ctrl-C reaches
     /// shakedown only and shakedown decides how to stop the engine.
-    pub fn spawn(program: &Path, args: &[String], log_dir: &Path) -> std::io::Result<Self> {
+    pub fn spawn(
+        program: &Path,
+        args: &[String],
+        env: &[(String, String)],
+        log_dir: &Path,
+    ) -> std::io::Result<Self> {
         std::fs::create_dir_all(log_dir)?;
         let stdout_log = log_dir.join("engine-stdout.log");
         let stderr_log = log_dir.join("engine-stderr.log");
         let child = tokio::process::Command::new(program)
             .args(args)
+            .envs(env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::null())
             .stdout(std::fs::File::create(&stdout_log)?)
             .stderr(std::fs::File::create(&stderr_log)?)
@@ -180,7 +186,7 @@ mod tests {
     #[tokio::test]
     async fn stop_ends_a_process_that_ignores_nothing() {
         let dir = std::env::temp_dir().join(format!("shakedown-proc-{}", std::process::id()));
-        let process = EngineProcess::spawn(Path::new("sleep"), &["30".into()], &dir).unwrap();
+        let process = EngineProcess::spawn(Path::new("sleep"), &["30".into()], &[], &dir).unwrap();
         let pid = process.pid();
         assert!(sys::is_alive(pid));
         assert_eq!(

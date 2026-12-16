@@ -189,8 +189,9 @@ pub async fn run(args: &ConfigArgs, force: bool, no_report: bool) -> anyhow::Res
     });
     let limits = &resolved.config.limits;
     let config = RunnerConfig::new(limits.per_run_timeout.to_duration(), limits.disk);
-    let engines = shakedown::engines::adapter(shakedown::core::EngineKind::LlamaCpp)
+    let engines = shakedown::core::EngineKind::ALL
         .into_iter()
+        .filter_map(shakedown::engines::adapter)
         .collect();
     let outcome = {
         let mut runner = Runner::new(RunnerParts {

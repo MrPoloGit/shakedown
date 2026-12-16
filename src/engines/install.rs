@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
-use crate::core::EngineKind;
 use crate::engines::{Release, ReleaseAsset};
 use crate::models::download::{DownloadError, Downloader, FetchSpec};
 use crate::paths::Paths;
@@ -38,32 +37,40 @@ pub enum InstallError {
         /// What went wrong.
         detail: String,
     },
+    /// A step of building a Python environment failed.
+    #[error("{step} failed: {detail}")]
+    Python {
+        /// What was being done.
+        step: String,
+        /// The last lines of uv's error output.
+        detail: String,
+    },
     /// The store failed.
     #[error(transparent)]
     Store(#[from] StoreError),
 }
 
-/// Install directory for an engine version.
-pub fn install_dir(paths: &Paths, kind: EngineKind, version: &str) -> PathBuf {
-    paths.engines().join(kind.as_str()).join(version)
+/// Install directory for a tool (an engine or a helper such as uv) at a version.
+pub fn install_dir(paths: &Paths, name: &str, version: &str) -> PathBuf {
+    paths.engines().join(name).join(version)
 }
 
-/// Downloads, verifies and unpacks the build if needed; returns the server binary.
+/// Downloads, verifies and unpacks the build if needed; returns the program's path.
 pub async fn ensure_installed(
     store: &mut Store,
     downloader: &Downloader,
     paths: &Paths,
-    kind: EngineKind,
+    name: &str,
     release: &Release,
 ) -> Result<PathBuf, InstallError> {
     let asset = release
         .for_this_platform()
         .ok_or_else(|| InstallError::NoBuild {
-            engine: kind.as_str().to_owned(),
+            engine: name.to_owned(),
             version: release.version.clone(),
             platform: format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
         })?;
-    let dir = install_dir(paths, kind, &release.version);
+    let dir = install_dir(paths, name, &release.version);
     let binary = dir.join(&asset.binary);
     if dir.join(MARKER).exists() && binary.exists() {
         return Ok(binary);
@@ -147,7 +154,7 @@ mod tests {
         };
         assert_eq!(archive_name(&asset), "llama-b1-bin-macos-arm64.tar.gz");
         assert_eq!(
-            install_dir(&Paths::new("/sd"), EngineKind::LlamaCpp, "b1"),
+            install_dir(&Paths::new("/sd"), "llama.cpp", "b1"),
             Path::new("/sd/engines/llama.cpp/b1")
         );
     }

@@ -1,5 +1,5 @@
-# Pinned engine builds. Each asset is checked against its size and SHA-256
-# after download; `binary` is the server's path inside the archive.
+# Pinned engine and helper builds. Each asset is checked against its size and
+# SHA-256 after download; `binary` is the program's path inside the archive.
 llama.cpp:
   version: b13171
   assets:
@@ -18,3 +18,29 @@ llama.cpp:
       size_bytes: 19460825
       sha256: 3e4742f96a224d3e28f5eddb9e35dbe69927e63f9abde50fd42231038c4e237d
       binary: llama-b13171/llama-server
+uv:
+  version: 0.13.15
+  assets:
+    - platform: macos-aarch64
+      url: https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-apple-darwin.tar.gz
+      size_bytes: 14977747
+      sha256: fd5de59c5e2bb987ee79ecfc4176973a0ad0befa8a8833e2dbf09a17678a6c21
+      binary: uv-aarch64-apple-darwin/uv
+    - platform: linux-x86_64
+      url: https://github.com/astral-sh/uv/releases/download/0.13.15/uv-x86_64-unknown-linux-gnu.tar.gz
+      size_bytes: 17665243
+      sha256: 0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab
+      binary: uv-x86_64-unknown-linux-gnu/uv
+    - platform: linux-aarch64
+      url: https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-unknown-linux-gnu.tar.gz
+      size_bytes: 16705348
+      sha256: 9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767
+      binary: uv-aarch64-unknown-linux-gnu/uv
+ollama:
+  version: 0.40.22
+  assets:
+    - platform: macos-aarch64
+      url: https://github.com/ollama/ollama/releases/download/v0.40.22/ollama-darwin.tgz
+      size_bytes: 193525367
+      sha256: 52d17a0e4611b998c30aab437361a93503e0a9d0c9dc89e8f7eec21794aaa042
+      binary: ollama

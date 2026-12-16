@@ -1,0 +1,7 @@
+{"model":"t1","created_at":"2026-12-16T01:39:09.40268Z","response":" Paris","done":false}
+{"model":"t1","created_at":"2026-12-16T01:39:09.416605Z","response":"\n\n","done":false}
+{"model":"t1","created_at":"2026-12-16T01:39:09.43127Z","response":"Question","done":false}
+{"model":"t1","created_at":"2026-12-16T01:39:09.444374Z","response":":","done":false}
+{"model":"t1","created_at":"2026-12-16T01:39:09.457292Z","response":" What","done":false}
+{"model":"t1","created_at":"2026-12-16T01:39:09.471386Z","response":" is","done":false}
+{"model":"t1","created_at":"2026-12-16T01:39:09.47152Z","response":"","done":true,"done_reason":"length","total_duration":91061958,"load_duration":775167,"prompt_eval_count":11,"prompt_eval_cached_count":10,"prompt_eval_duration":19482000,"eval_count":6,"eval_duration":68566000}

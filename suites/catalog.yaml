@@ -30,6 +30,35 @@ models:
         file: Qwen3-1.7B-BF16.gguf
         size_bytes: 3447349568
         sha256: 3412cc86f04dd7b49cb5fe05249690a95d643ee0f1f980cd5e777a8f40eb37f9
+      - format: mlx
+        quant: 4bit
+        repo: mlx-community/Qwen3-1.7B-4bit
+        revision: 3b1b1768f8f8cf8351c712464f906e86c2b8269e
+        file: model.safetensors
+        size_bytes: 968080210
+        sha256: 0e86d9677e519323849eac1bc272caae88567a481ff188c431f70be543d9995f
+        extra_files:
+          - file: config.json
+            size_bytes: 937
+            sha256: 507a6701220524eb8b283425bf0856a9ae4f21f4052e563896ddd668994b1dc7
+          - file: tokenizer.json
+            size_bytes: 11422654
+            sha256: aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4
+          - file: tokenizer_config.json
+            size_bytes: 9706
+            sha256: 253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0
+          - file: special_tokens_map.json
+            size_bytes: 613
+            sha256: 76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd
+          - file: added_tokens.json
+            size_bytes: 707
+            sha256: c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680
+          - file: merges.txt
+            size_bytes: 1671853
+            sha256: 8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5
+          - file: vocab.json
+            size_bytes: 2776833
+            sha256: ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910
   - name: qwen3-4b
     family: qwen3
     params_b: 4.0
@@ -86,6 +115,35 @@ models:
         file: Qwen3-8B-BF16.gguf
         size_bytes: 16388044384
         sha256: 5e416a2020fe63e76ea13c8979be35fc6070aaf3578f7876400c55c2f5c3eb30
+      - format: mlx
+        quant: 4bit
+        repo: mlx-community/Qwen3-8B-4bit
+        revision: 545dc4251c05440727734bcd94334791f6ab0192
+        file: model.safetensors
+        size_bytes: 4607835174
+        sha256: f2d29621aab300336ad645567ff38c42aac755513006ef4e8a579cf7ef5256d8
+        extra_files:
+          - file: config.json
+            size_bytes: 939
+            sha256: e5485285fd7e289e76e9cffa112f6dc2e3426519082f7db9b69041589f81a218
+          - file: tokenizer.json
+            size_bytes: 11422654
+            sha256: aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4
+          - file: tokenizer_config.json
+            size_bytes: 9706
+            sha256: 253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0
+          - file: special_tokens_map.json
+            size_bytes: 613
+            sha256: 76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd
+          - file: added_tokens.json
+            size_bytes: 707
+            sha256: c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680
+          - file: merges.txt
+            size_bytes: 1671853
+            sha256: 8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5
+          - file: vocab.json
+            size_bytes: 2776833
+            sha256: ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910
   - name: qwen3-14b
     family: qwen3
     params_b: 14.8
@@ -157,6 +215,44 @@ models:
         file: Qwen3-30B-A3B-Q8_0.gguf
         size_bytes: 32483931648
         sha256: 4ad960d180b16f56024f5b704697e5dd5b0837167c2e515ef0569abfc599743c
+      - format: mlx
+        quant: 4bit
+        repo: mlx-community/Qwen3-30B-A3B-4bit
+        revision: d388dead1515f5e085ef7a0431dd8fadf0886c57
+        file: model-00001-of-00004.safetensors
+        size_bytes: 5319507366
+        sha256: 18e9a14cae093ba31a9033f065a9815d048dd46ee5b3550a4804f0c11edc5d40
+        extra_files:
+          - file: model-00002-of-00004.safetensors
+            size_bytes: 5364678660
+            sha256: b4d2137faf0903ab2bdaeebda18e8ce201af08c6a07bc732ed2d437cf327e321
+          - file: model-00003-of-00004.safetensors
+            size_bytes: 5274790383
+            sha256: 345483f1cd9ba445a764330cccf3f5545c59bbc02f4ec38eac842f200e445ddc
+          - file: model-00004-of-00004.safetensors
+            size_bytes: 1215804259
+            sha256: 2d41885ffa0a1f4edd67def6208573d92afdbbf6f49eee39a13a16fb89bad956
+          - file: config.json
+            size_bytes: 1190
+            sha256: 5a5fdac36fffb64ead4a539e0cd4ca865105a01298d62f3346e407c25e6ff3e6
+          - file: tokenizer.json
+            size_bytes: 11422654
+            sha256: aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4
+          - file: tokenizer_config.json
+            size_bytes: 9706
+            sha256: 253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0
+          - file: special_tokens_map.json
+            size_bytes: 613
+            sha256: 76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd
+          - file: added_tokens.json
+            size_bytes: 707
+            sha256: c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680
+          - file: merges.txt
+            size_bytes: 1671853
+            sha256: 8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5
+          - file: vocab.json
+            size_bytes: 2776833
+            sha256: ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910
   # gpt-oss ships natively in MXFP4 (about 4.25 bits); there is no 8bit or 16bit GGUF.
   - name: gpt-oss-20b
     family: gpt-oss

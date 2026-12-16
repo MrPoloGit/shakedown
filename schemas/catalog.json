@@ -108,9 +108,16 @@
       ]
     },
     "ModelSource": {
-      "description": "One downloadable file for a model, pinned to a repo revision.",
+      "description": "The files of a model for one format and quantization, pinned to a repo revision.\nGGUF is one file; MLX is a directory, so it lists `extra_files` too.",
       "type": "object",
       "properties": {
+        "extra_files": {
+          "description": "The rest of the files when the model is a directory, in download order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceFile"
+          }
+        },
         "file": {
           "description": "File name in the repo.",
           "type": "string"
@@ -171,6 +178,32 @@
           "type": "string",
           "const": "16bit"
         }
+      ]
+    },
+    "SourceFile": {
+      "description": "One more file of a multi-file source (tokenizer, config, extra weight shards).",
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "File name in the repo.",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "SHA-256 of the file, lower-case hex.",
+          "type": "string"
+        },
+        "size_bytes": {
+          "description": "Exact size in bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "size_bytes",
+        "sha256"
       ]
     },
     "Suite": {

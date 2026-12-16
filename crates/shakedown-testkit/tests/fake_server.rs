@@ -87,7 +87,8 @@ async fn streams_at_the_configured_rate_and_chunk_size() {
     assert_eq!(events.last().unwrap(), "[DONE]");
     let chunks = content_tokens(&events);
     assert_eq!(chunks.len(), 10, "30 tokens in chunks of 3");
-    assert_eq!(chunks.concat().split_whitespace().count(), 30);
+    // The first token is four words (it answers the sanity questions); the other 29 are one each.
+    assert_eq!(chunks.concat().split_whitespace().count(), 33);
     assert!(ttft >= Duration::from_millis(100), "ttft {ttft:?}");
     // 100ms to first token, then 29 more at 10ms each; allow scheduler slack.
     assert!(
@@ -113,7 +114,7 @@ async fn non_streaming_returns_whole_message() {
         .unwrap();
     assert_eq!(
         resp["choices"][0]["message"]["content"],
-        "tok0 tok1 tok2 tok3 tok4 "
+        "Paris 12 blue H2O tok1 tok2 tok3 tok4 "
     );
     assert_eq!(resp["usage"]["completion_tokens"], 5);
 }

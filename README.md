@@ -6,9 +6,8 @@ It handles hardware probing, prediction, downloads, engine setup, runs, cleanup 
 
 ## Status
 
-Phase 1 is done: on a 32GB M4 Mac mini, `shakedown` discovers the machine, probes it, downloads models and llama.cpp, runs the `quick` suite on llama.cpp (Metal), resumes after a kill, and writes an HTML report.
-MLX and Ollama runs are skipped until phase 2.
-See [`docs/PHASE1-REPORT.md`](docs/PHASE1-REPORT.md).
+Phase 2 is done: on a 32GB M4 Mac mini, `shakedown` compares llama.cpp, MLX and Ollama on the same models, with a "best for…" summary, prediction accuracy and a concurrency sweep in the report.
+See [`docs/PHASE1-REPORT.md`](docs/PHASE1-REPORT.md) and [`docs/PHASE2-REPORT.md`](docs/PHASE2-REPORT.md).
 
 ## Try it
 
@@ -32,4 +31,4 @@ just update-golden   # rewrite committed schemas and resolved-config fixtures
 
 ## Licence
 
-Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+Licensed under the [MIT licence](LICENSE).

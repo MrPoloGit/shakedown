@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use crate::core::{Bytes, FailureReason, Metrics, Millis, RunSpec, RunStatus};
 use crate::discover::{self, MemoryState};
 use crate::engines::{
-    Endpoint, Engine, EngineProcess, LaunchSpec, NotReady, StopOutcome, install, launch,
-    process::free_port, wait_ready,
+    Endpoint, Engine, EngineProcess, LaunchSpec, NotReady, Setup, StopOutcome, apply_links,
+    install, launch, process::free_port, pyenv, run_setup_requests, wait_ready,
 };
 use crate::load::stream::StreamError;
 use crate::load::{self, LoadOptions, sanity, workload::workloads_for};
@@ -46,7 +46,7 @@ impl Runner<'_> {
             .iter()
             .position(|e| e.kind() == spec.axes.engine)
             .ok_or_else(|| other("engine adapter vanished"))?;
-        let (binary, model) = self.fetch(spec, engine_index, keep).await?;
+        let (binary, model, model_sha256) = self.fetch(spec, engine_index, keep).await?;
         self.set_status(&spec.id, RunStatus::Starting)?;
         let baseline = memory_state().await?;
         for message in telemetry::idle_check(&baseline).await {
@@ -64,8 +64,10 @@ impl Runner<'_> {
             slots: spec.axes.concurrency,
             port: free_port().map_err(other)?,
             log_dir: self.paths.run_logs(&spec.id.0),
+            model_sha256,
         };
         let engine = self.engines[engine_index].as_ref();
+        let setup = engine.setup(&launch_spec);
         let mut process = launch(engine, &binary, &launch_spec).map_err(other)?;
         let endpoint = engine.endpoint(&launch_spec);
         self.store
@@ -81,7 +83,14 @@ impl Runner<'_> {
         let timeout = self.config.per_run_timeout;
         let result = match tokio::time::timeout(
             timeout,
-            self.drive(spec, engine_index, &mut process, &endpoint, baseline),
+            self.drive(
+                spec,
+                engine_index,
+                &mut process,
+                &endpoint,
+                &setup,
+                baseline,
+            ),
         )
         .await
         {
@@ -100,31 +109,53 @@ impl Runner<'_> {
         spec: &RunSpec,
         engine_index: usize,
         keep: &[PathBuf],
-    ) -> Result<(PathBuf, PathBuf), FailureReason> {
+    ) -> Result<(PathBuf, PathBuf, String), FailureReason> {
         let engine = self.engines[engine_index].as_ref();
-        let binary = match (engine.binary_override(), engine.release()) {
-            (Some(path), _) => path.to_owned(),
-            (None, Some(release)) => {
+        let binary = match (
+            engine.binary_override(),
+            engine.release(),
+            engine.python_env(),
+        ) {
+            (Some(path), _, _) => path.to_owned(),
+            (None, Some(release), _) => {
                 let release = release.clone();
                 let kind = engine.kind();
-                install::ensure_installed(self.store, &self.downloader, &self.paths, kind, &release)
-                    .await
-                    .map_err(other)?
+                install::ensure_installed(
+                    self.store,
+                    &self.downloader,
+                    &self.paths,
+                    kind.as_str(),
+                    &release,
+                )
+                .await
+                .map_err(other)?
             }
-            (None, None) => return Err(other("engine has neither a release nor a binary")),
+            (None, None, Some(env)) => {
+                let env = env.clone();
+                let kind = engine.kind();
+                pyenv::ensure_env(
+                    self.store,
+                    &self.downloader,
+                    &self.paths,
+                    kind.as_str(),
+                    &env,
+                )
+                .await
+                .map_err(other)?
+            }
+            (None, None, None) => return Err(other("engine has no way to be installed")),
         };
         let model = self.catalog.model(&spec.axes.model).map_err(other)?;
         let source = model
             .source(spec.format, spec.axes.quant)
             .ok_or_else(|| other("no source"))?
             .clone();
-        let path = cache::model_path(&self.paths, &source);
-        let present = self.store.owned_file(&path).map_err(other)?.is_some() && path.exists();
+        let present = cache::is_present(self.store, &self.paths, &source).map_err(other)?;
         if !present {
             let removed = cache::make_room(
                 self.store,
                 &source.file,
-                source.size_bytes,
+                source.total_size(),
                 self.config.disk_budget,
                 keep,
             )
@@ -168,7 +199,7 @@ impl Runner<'_> {
         )
         .await
         .map_err(other)?;
-        Ok((binary, path))
+        Ok((binary, path, source.sha256.clone()))
     }
 
     /// Readiness, warmup, measurement and the sanity check, while the engine runs.
@@ -178,6 +209,7 @@ impl Runner<'_> {
         engine_index: usize,
         process: &mut EngineProcess,
         endpoint: &Endpoint,
+        setup: &Setup,
         baseline: MemoryState,
     ) -> Result<Metrics, FailureReason> {
         let started = Instant::now();
@@ -201,6 +233,17 @@ impl Runner<'_> {
                 )));
             }
         }
+        // After startup, because Ollama deletes unreferenced blobs when it starts.
+        apply_links(setup).map_err(|e| other(format!("linking the model for the engine: {e}")))?;
+        run_setup_requests(setup, endpoint, self.config.ready_timeout)
+            .await
+            .map_err(|message| {
+                if self.engines[engine_index].log_shows_out_of_memory(&process.logs()) {
+                    FailureReason::OutOfMemory
+                } else {
+                    other(message)
+                }
+            })?;
         let load_time = Millis::from_secs(started.elapsed().as_secs_f64());
         emit(
             &self.events,
@@ -242,7 +285,7 @@ impl Runner<'_> {
         let measure = load::measure(&self.http, endpoint, &workloads, options, progress);
         let measured = guarded(engine, process, &sampler, measure).await?;
         self.set_status(&spec.id, RunStatus::Checking)?;
-        sanity::check(&measured.sample_text).map_err(|why| {
+        let bad_output = |why: String| {
             emit(
                 &self.events,
                 Event::Warning {
@@ -251,7 +294,12 @@ impl Runner<'_> {
                 },
             );
             FailureReason::BadOutput
-        })?;
+        };
+        sanity::check(&measured.sample_text).map_err(bad_output)?;
+        let engine = self.engines[engine_index].as_ref();
+        let asking = sanity::ask(&self.http, endpoint, stall);
+        let answers = guarded(engine, process, &sampler, asking).await?;
+        sanity::judge(&answers).map_err(bad_output)?;
         let telemetry = sampler.finish().await;
         Ok(with_telemetry(
             measured.metrics,

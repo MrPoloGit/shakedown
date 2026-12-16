@@ -45,6 +45,10 @@ pub struct Metrics {
     pub workloads: Vec<WorkloadMetrics>,
 }
 
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
 /// Results of one workload (e.g. `prompt-heavy`), over its measured repeats.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadMetrics {
@@ -56,6 +60,9 @@ pub struct WorkloadMetrics {
     pub gen_tokens: u32,
     /// Measured repeats.
     pub repeats: u32,
+    /// Extra rounds of repeats taken because the speed was noisy.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub reruns: u32,
     /// Concurrent requests per repeat.
     pub concurrency: u32,
     /// Mean prompt speed per request.
@@ -66,6 +73,9 @@ pub struct WorkloadMetrics {
     pub total_tokens_per_s: TokensPerSec,
     /// Relative spread (stddev / mean) of generation speed across repeats.
     pub gen_spread: f64,
+    /// Relative spread (stddev / mean) of prompt speed across repeats.
+    #[serde(default)]
+    pub prompt_spread: f64,
     /// Median time to first token.
     pub ttft_p50: Millis,
     /// 95th percentile time to first token.

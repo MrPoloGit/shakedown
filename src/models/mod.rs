@@ -66,7 +66,20 @@ pub struct ModelEntry {
     pub sources: Vec<ModelSource>,
 }
 
-/// One downloadable file for a model, pinned to a repo revision.
+/// One more file of a multi-file source (tokenizer, config, extra weight shards).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SourceFile {
+    /// File name in the repo.
+    pub file: String,
+    /// Exact size in bytes.
+    pub size_bytes: u64,
+    /// SHA-256 of the file, lower-case hex.
+    pub sha256: String,
+}
+
+/// The files of a model for one format and quantization, pinned to a repo revision.
+/// GGUF is one file; MLX is a directory, so it lists `extra_files` too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ModelSource {
@@ -84,6 +97,39 @@ pub struct ModelSource {
     pub size_bytes: u64,
     /// SHA-256 of the file, lower-case hex.
     pub sha256: String,
+    /// The rest of the files when the model is a directory, in download order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_files: Vec<SourceFile>,
+}
+
+impl ModelSource {
+    /// Every file of the source, the main one first.
+    pub fn files(&self) -> Vec<SourceFile> {
+        let main = SourceFile {
+            file: self.file.clone(),
+            size_bytes: self.size_bytes,
+            sha256: self.sha256.clone(),
+        };
+        std::iter::once(main)
+            .chain(self.extra_files.iter().cloned())
+            .collect()
+    }
+
+    /// Total bytes of all files.
+    pub fn total_size(&self) -> u64 {
+        self.size_bytes + self.extra_files.iter().map(|f| f.size_bytes).sum::<u64>()
+    }
+
+    /// A single-file source for one of this source's files.
+    pub fn single(&self, file: &SourceFile) -> ModelSource {
+        ModelSource {
+            file: file.file.clone(),
+            size_bytes: file.size_bytes,
+            sha256: file.sha256.clone(),
+            extra_files: Vec::new(),
+            ..self.clone()
+        }
+    }
 }
 
 impl ModelEntry {
@@ -117,7 +163,7 @@ impl ModelEntry {
     /// Weight size: exact when a source exists, otherwise estimated from parameters.
     pub fn weights(&self, format: ModelFormat, quant: Quant) -> Bytes {
         self.source(format, quant)
-            .map_or_else(|| self.weight_size(quant), |s| Bytes(s.size_bytes))
+            .map_or_else(|| self.weight_size(quant), |s| Bytes(s.total_size()))
     }
 }
 
@@ -251,8 +297,17 @@ fn validate_sources(model: &ModelEntry) -> Result<(), ModelsError> {
         if !is_hex(&source.sha256, 64) {
             return Err(bad("sha256 must be 64 lower-case hex characters"));
         }
-        if source.file.contains("..") || source.file.starts_with('/') || source.size_bytes == 0 {
-            return Err(bad("file must be a plain relative name with a size"));
+        let mut names = HashSet::new();
+        for file in source.files() {
+            if file.file.contains("..") || file.file.starts_with('/') || file.size_bytes == 0 {
+                return Err(bad("file must be a plain relative name with a size"));
+            }
+            if !is_hex(&file.sha256, 64) {
+                return Err(bad("sha256 must be 64 lower-case hex characters"));
+            }
+            if !names.insert(file.file) {
+                return Err(bad("a file is listed twice"));
+            }
         }
     }
     Ok(())
