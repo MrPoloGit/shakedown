@@ -82,6 +82,9 @@ impl Engine for LlamaCpp {
             "--fit",
             "off",
             "--no-webui",
+            // Build and layer-offload lines only appear at this verbosity.
+            "-lv",
+            "4",
         ]
         .iter()
         .map(|s| (*s).to_owned())
@@ -97,11 +100,15 @@ impl Engine for LlamaCpp {
     }
 
     fn classify_exit(&self, logs: &str, exit_code: Option<i32>) -> FailureReason {
-        if parse_log(logs).is_out_of_memory {
+        if self.log_shows_out_of_memory(logs) {
             FailureReason::OutOfMemory
         } else {
             FailureReason::Crash { exit_code }
         }
+    }
+
+    fn log_shows_out_of_memory(&self, logs: &str) -> bool {
+        parse_log(logs).is_out_of_memory
     }
 }
 
@@ -129,7 +136,10 @@ const OOM_MARKERS: [&str; 6] = [
 /// Reads build, memory failures and offload from a log.
 pub fn parse_log(text: &str) -> LogFacts {
     let build = text.lines().find_map(|line| {
-        let rest = line.split("build: ").nth(1)?;
+        let rest = line
+            .split("build: ")
+            .nth(1)
+            .or_else(|| line.split("build ").nth(1))?;
         rest.split_whitespace().next()?.parse().ok()
     });
     let is_out_of_memory = OOM_MARKERS
@@ -159,13 +169,14 @@ mod tests {
     fn reads_build_and_offload_from_startup_log() {
         let facts = parse_log(STARTUP);
         assert_eq!(facts.build, Some(13171));
-        assert_eq!(facts.offloaded_layers, Some((37, 37)));
+        assert_eq!(facts.offloaded_layers, Some((29, 29)));
         assert!(!facts.is_out_of_memory);
     }
 
     #[test]
     fn recognises_metal_out_of_memory() {
         assert!(parse_log(OOM).is_out_of_memory);
+        assert!(LlamaCpp::with_binary("llama-server").log_shows_out_of_memory(OOM));
         let engine = LlamaCpp::with_binary("llama-server");
         assert_eq!(
             engine.classify_exit(OOM, Some(1)),

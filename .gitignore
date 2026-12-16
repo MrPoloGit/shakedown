@@ -4,3 +4,9 @@ target/
 docs/
 # macOS Finder metadata
 .DS_Store
+# Benchmark results and reports stay off GitHub
+results.db
+results.json
+results.csv
+reports/
+.shakedown/

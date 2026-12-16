@@ -357,12 +357,8 @@ impl<'a> Runner<'a> {
         self.set_status(&spec.id, RunStatus::Fetching)?;
         let keep = self.models_still_needed(plan)?;
         let mut cancel = self.cancel.clone();
-        let timeout = self.config.per_run_timeout;
         let result = tokio::select! {
-            r = tokio::time::timeout(timeout, self.attempt(spec, &keep)) => match r {
-                Ok(r) => r,
-                Err(_) => Err(FailureReason::Timeout),
-            },
+            r = self.attempt(spec, &keep) => r,
             _ = cancel.wait_for(|c| *c) => Err(FailureReason::Interrupted),
         };
         match result {

@@ -9,6 +9,8 @@ rules:
     indent-sequences: whatever
   line-length:
     max: 100
+    # Pinned download URLs can't be wrapped without changing the value.
+    allow-non-breakable-inline-mappings: true
   truthy:
     check-keys: false
   comments:

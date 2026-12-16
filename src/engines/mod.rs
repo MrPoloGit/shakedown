@@ -121,6 +121,8 @@ pub trait Engine: Send + Sync {
     fn endpoint(&self, spec: &LaunchSpec) -> Endpoint;
     /// Turns logs and exit code into a failure reason after the engine died.
     fn classify_exit(&self, logs: &str, exit_code: Option<i32>) -> FailureReason;
+    /// True when the logs show a memory failure, even though the process is still alive.
+    fn log_shows_out_of_memory(&self, logs: &str) -> bool;
 }
 
 /// Adapters available in this build. Phase 1 has llama.cpp only.

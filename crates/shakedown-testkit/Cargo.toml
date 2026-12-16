@@ -24,9 +24,9 @@ tokio = { workspace = true }
 [dev-dependencies]
 # Process-level tests of the main crate live here, where the fake-engine
 # binary's path is known (CARGO_BIN_EXE_fake-engine).
-shakedown = { path = "../.." }
-sha2 = "0.10"
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream"] }
+sha2 = "0.10"
+shakedown = { path = "../.." }
 
 [lints]
 workspace = true

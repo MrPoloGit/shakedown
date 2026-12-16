@@ -77,9 +77,17 @@ impl Runner<'_> {
         self.store
             .add_log(&spec.id, "engine-stdout", &process.stdout_log)
             .map_err(other)?;
-        let result = self
-            .drive(spec, engine_index, &mut process, &endpoint, baseline)
-            .await;
+        // Downloads are excluded: they have their own stall timeout and can take a long time.
+        let timeout = self.config.per_run_timeout;
+        let result = match tokio::time::timeout(
+            timeout,
+            self.drive(spec, engine_index, &mut process, &endpoint, baseline),
+        )
+        .await
+        {
+            Ok(result) => result,
+            Err(_) => Err(FailureReason::Timeout),
+        };
         let stopped = process.stop(self.config.stop_grace).await;
         let metrics = result?;
         self.verify_cleanup(spec, stopped, baseline).await?;
@@ -184,6 +192,9 @@ impl Runner<'_> {
             Ok(()) => {}
             Err(NotReady::Exited(reason)) => return Err(reason),
             Err(NotReady::Timeout) => {
+                if self.engines[engine_index].log_shows_out_of_memory(&process.logs()) {
+                    return Err(FailureReason::OutOfMemory);
+                }
                 return Err(other(format!(
                     "engine didn't become ready in {}s",
                     self.config.ready_timeout.as_secs()
@@ -337,6 +348,10 @@ fn classify_stream_error(
     }
     if let Some(code) = process.exit_status() {
         return engine.classify_exit(&process.logs(), code);
+    }
+    // llama.cpp stays alive in an error state after Metal runs out of memory.
+    if engine.log_shows_out_of_memory(&process.logs()) {
+        return FailureReason::OutOfMemory;
     }
     match err {
         StreamError::Stalled(_) => FailureReason::Hang,

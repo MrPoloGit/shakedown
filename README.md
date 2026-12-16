@@ -6,9 +6,9 @@ It handles hardware probing, prediction, downloads, engine setup, runs, cleanup 
 
 ## Status
 
-Phase 0 (skeleton). Only `shakedown plan` and `shakedown config` work so far.
-Sizes and times in plans are placeholder estimates until probes and prediction land in phase 1.
-The first target is a 32GB M4 Mac mini.
+Phase 1 is done: on a 32GB M4 Mac mini, `shakedown` discovers the machine, probes it, downloads models and llama.cpp, runs the `quick` suite on llama.cpp (Metal), resumes after a kill, and writes an HTML report.
+MLX and Ollama runs are skipped until phase 2.
+See [`docs/PHASE1-REPORT.md`](docs/PHASE1-REPORT.md).
 
 ## Try it
 

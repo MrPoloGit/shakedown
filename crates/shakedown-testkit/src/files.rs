@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::{Body, Bytes};
@@ -16,6 +17,8 @@ struct Files {
     files: HashMap<String, Vec<u8>>,
     /// Send only this many bytes of the first full response, then drop it.
     cut_first_after: Option<usize>,
+    /// Wait this long before answering each request.
+    delay: Duration,
     requests: AtomicUsize,
     range_requests: AtomicUsize,
 }
@@ -35,11 +38,21 @@ impl FileServer {
         files: impl IntoIterator<Item = (String, Vec<u8>)>,
         cut_first_after: Option<usize>,
     ) -> std::io::Result<FileServer> {
+        Self::start_slow(files, cut_first_after, Duration::ZERO).await
+    }
+
+    /// Like `start`, but every response waits `delay` first (a slow download).
+    pub async fn start_slow(
+        files: impl IntoIterator<Item = (String, Vec<u8>)>,
+        cut_first_after: Option<usize>,
+        delay: Duration,
+    ) -> std::io::Result<FileServer> {
         let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await?;
         let addr = listener.local_addr()?;
         let files = Arc::new(Files {
             files: files.into_iter().collect(),
             cut_first_after,
+            delay,
             requests: AtomicUsize::new(0),
             range_requests: AtomicUsize::new(0),
         });
@@ -83,6 +96,7 @@ fn range_start(headers: &HeaderMap) -> Option<usize> {
 
 async fn serve(State(files): State<Arc<Files>>, request: Request) -> Response {
     let index = files.requests.fetch_add(1, Ordering::SeqCst);
+    tokio::time::sleep(files.delay).await;
     let Some(data) = files.files.get(request.uri().path()) else {
         return StatusCode::NOT_FOUND.into_response();
     };

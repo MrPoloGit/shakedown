@@ -62,11 +62,15 @@ struct Args {
     fit: Option<String>,
     #[arg(long, hide = true)]
     no_webui: bool,
+    #[arg(long, hide = true)]
+    lv: Option<u32>,
 }
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let args = Args::parse();
+    // clap has no multi-letter short flags, so `-lv` is spelled `--lv` before parsing.
+    let args =
+        Args::parse_from(std::env::args().map(|a| if a == "-lv" { "--lv".to_owned() } else { a }));
     let after_tokens = args.fault_after_tokens;
     let fault = match args.fault {
         FaultArg::None => Fault::None,
