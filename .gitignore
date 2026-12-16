@@ -1,7 +1,7 @@
 # Build output
 target/
-# Planning docs are kept local
-docs/
+# Work-log reports (measured numbers, run-to-run) stay local; other docs are pushed
+docs/*-REPORT.md
 # macOS Finder metadata
 .DS_Store
 # Benchmark results and reports stay off GitHub

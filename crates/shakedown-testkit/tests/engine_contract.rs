@@ -108,7 +108,20 @@ async fn launches_measures_and_stops_cleanly() {
         .unwrap();
     let m = &measured.metrics;
     assert_eq!(m.workloads.len(), 3);
-    assert_eq!(lines.len(), 6, "{lines:?}");
+    // At least `repeats` progress lines per workload; a variance-triggered
+    // rerun (load::mod's MAX_SPREAD) can legitimately add more on fast,
+    // low-sample-count fake timings, so this isn't pinned to an exact count.
+    for w in &workloads {
+        let logged = lines
+            .iter()
+            .filter(|l| l.starts_with(&format!("{} repeat", w.kind.as_str())))
+            .count();
+        assert!(
+            logged >= options.repeats as usize,
+            "{}: {lines:?}",
+            w.kind.as_str()
+        );
+    }
     // Prompts are built to an exact length using the engine's /tokenize.
     for (w, got) in workloads.iter().zip(&m.workloads) {
         assert_eq!(got.prompt_tokens, w.prompt_tokens, "{}", got.name);
