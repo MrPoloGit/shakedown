@@ -226,6 +226,26 @@
           "description": "oMLX, run headless. Connect-only: the user installs and starts it.",
           "type": "string",
           "const": "omlx"
+        },
+        {
+          "description": "Basalt, on an NVIDIA Blackwell host. Connect-only: the user installs and starts it.",
+          "type": "string",
+          "const": "basalt"
+        },
+        {
+          "description": "Modular's MAX inference server: CPU or NVIDIA/AMD GPU, pip-installed into its own\nenvironment.",
+          "type": "string",
+          "const": "max"
+        },
+        {
+          "description": "LMDeploy (TurboMind/PyTorch engines), on NVIDIA Linux/Windows. Connect-only: no\nmacOS build exists to install.",
+          "type": "string",
+          "const": "lmdeploy"
+        },
+        {
+          "description": "TabbyAPI, the official server for ExLlamaV3, on NVIDIA/AMD Linux or NVIDIA Windows.\nConnect-only: its own install script picks GPU-specific builds at run time rather\nthan a version shakedown can pin and hash itself.",
+          "type": "string",
+          "const": "tabbyapi"
         }
       ]
     },

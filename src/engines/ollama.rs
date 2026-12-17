@@ -147,6 +147,7 @@ impl Engine for Ollama {
             tokenize_path: None,
             extra_body: None,
             keeps_prompt_cache: true,
+            supports_cache_prompt: false,
         }
     }
 

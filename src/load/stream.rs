@@ -99,16 +99,23 @@ impl StreamResult {
 /// caller that sets it true, to observe the engine's own cache behavior.
 pub fn body(endpoint: &Endpoint, request: &Request, cache_prompt: bool) -> Value {
     let mut body = match endpoint.protocol {
-        Protocol::OpenAi => json!({
-            "model": endpoint.model,
-            "prompt": request.prompt,
-            "max_tokens": request.max_tokens,
-            "temperature": 0,
-            "stream": true,
-            "stream_options": {"include_usage": true},
-            "ignore_eos": true,
-            "cache_prompt": cache_prompt,
-        }),
+        Protocol::OpenAi => {
+            let mut body = json!({
+                "model": endpoint.model,
+                "prompt": request.prompt,
+                "max_tokens": request.max_tokens,
+                "temperature": 0,
+                "stream": true,
+                "stream_options": {"include_usage": true},
+                "ignore_eos": true,
+            });
+            if endpoint.supports_cache_prompt
+                && let Some(map) = body.as_object_mut()
+            {
+                map.insert("cache_prompt".to_owned(), json!(cache_prompt));
+            }
+            body
+        }
         // `raw` keeps Ollama from wrapping the prompt in the chat template.
         Protocol::OllamaGenerate => json!({
             "model": endpoint.model,
@@ -421,6 +428,35 @@ async fn count_from_usage(
 mod tests {
     use super::*;
 
+    fn openai_endpoint(supports_cache_prompt: bool) -> Endpoint {
+        Endpoint {
+            base_url: "http://127.0.0.1:1".to_owned(),
+            model: "m".to_owned(),
+            protocol: Protocol::OpenAi,
+            health_path: "/health".to_owned(),
+            tokenize_path: None,
+            extra_body: None,
+            keeps_prompt_cache: false,
+            supports_cache_prompt,
+        }
+    }
+
+    #[test]
+    fn cache_prompt_is_only_sent_to_engines_that_support_it() {
+        let request = Request {
+            prompt: "hi".to_owned(),
+            max_tokens: 8,
+        };
+        let sent = body(&openai_endpoint(true), &request, true);
+        assert_eq!(sent["cache_prompt"], true);
+
+        let sent = body(&openai_endpoint(false), &request, true);
+        assert!(
+            sent.get("cache_prompt").is_none(),
+            "an engine that never documented this field shouldn't receive it: {sent}"
+        );
+    }
+
     #[test]
     fn sse_events_survive_arbitrary_splits() {
         let stream = "data: {\"a\":1}\n\ndata: {\"a\":2}\r\n\r\ndata: [DONE]\n\n";
@@ -575,6 +611,7 @@ mod tests {
             tokenize_path: None,
             extra_body: None,
             keeps_prompt_cache: true,
+            supports_cache_prompt: false,
         };
         let sent = body(
             &endpoint,

@@ -131,6 +131,7 @@ impl Engine for Mlx {
             extra_body: suppress_end_of_text(&spec.model),
             // Launched with `--prompt-cache-size 0`.
             keeps_prompt_cache: false,
+            supports_cache_prompt: false,
         }
     }
 

@@ -69,6 +69,7 @@ impl Engine for Omlx {
             tokenize_path: None,
             extra_body: None,
             keeps_prompt_cache: false,
+            supports_cache_prompt: false,
         }
     }
 

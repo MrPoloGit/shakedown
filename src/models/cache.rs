@@ -85,11 +85,13 @@ pub fn model_dir(paths: &Paths, source: &ModelSource) -> PathBuf {
         .join(&source.revision)
 }
 
-/// Where the engine finds the model: the directory for MLX, the file otherwise.
+/// Where the engine finds the model: the directory for multi-file formats (MLX, HF
+/// safetensors checkpoints — both ship `config.json`/tokenizer files alongside the
+/// weights), the file itself for GGUF (one self-contained file).
 pub fn launch_path(paths: &Paths, source: &ModelSource) -> PathBuf {
     match source.format {
-        ModelFormat::Mlx => model_dir(paths, source),
-        _ => model_path(paths, source),
+        ModelFormat::Mlx | ModelFormat::Safetensors => model_dir(paths, source),
+        ModelFormat::Gguf => model_path(paths, source),
     }
 }
 
@@ -331,5 +333,38 @@ mod tests {
             "nothing is deleted when the download can't fit anyway"
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn source(format: ModelFormat) -> crate::models::ModelSource {
+        crate::models::ModelSource {
+            format,
+            quant: crate::core::Quant::Bits4,
+            repo: "Org/Repo".into(),
+            revision: "a".repeat(40),
+            file: "model.bin".into(),
+            size_bytes: 1,
+            sha256: "b".repeat(64),
+            extra_files: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn launch_path_is_a_directory_for_every_multi_file_format() {
+        let paths = Paths::new("/root");
+        assert_eq!(
+            launch_path(&paths, &source(ModelFormat::Mlx)),
+            model_dir(&paths, &source(ModelFormat::Mlx))
+        );
+        assert_eq!(
+            launch_path(&paths, &source(ModelFormat::Safetensors)),
+            model_dir(&paths, &source(ModelFormat::Safetensors)),
+            "a Hugging Face safetensors checkpoint ships config.json/tokenizer files \
+             alongside the weights, same as MLX, so the engine needs the directory"
+        );
+        assert_eq!(
+            launch_path(&paths, &source(ModelFormat::Gguf)),
+            model_path(&paths, &source(ModelFormat::Gguf)),
+            "GGUF is one self-contained file"
+        );
     }
 }

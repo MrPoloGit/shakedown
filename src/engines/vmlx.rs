@@ -114,6 +114,7 @@ impl Engine for Vmlx {
             extra_body: None,
             // Launched with `--disable-prefix-cache`.
             keeps_prompt_cache: false,
+            supports_cache_prompt: false,
         }
     }
 

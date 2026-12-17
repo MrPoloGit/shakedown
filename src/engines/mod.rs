@@ -1,15 +1,19 @@
 //! Engine adapters. Each adapter knows how to install, launch and read the
 //! logs of one engine; everything else (readiness, stopping, load) is shared.
 
+pub mod basalt;
 pub mod install;
 pub mod llamacpp;
+pub mod lmdeploy;
 pub mod lmstudio;
+pub mod max;
 pub mod mlx;
 pub mod mtplx;
 pub mod ollama;
 pub mod omlx;
 pub mod process;
 pub mod pyenv;
+pub mod tabbyapi;
 pub mod uv;
 pub mod vllm_mlx;
 pub mod vmlx;
@@ -188,6 +192,11 @@ pub struct Endpoint {
     /// The engine keeps prompts between requests and can't be told not to, so a
     /// measured prompt must never be sent before the measurement itself.
     pub keeps_prompt_cache: bool,
+    /// The engine accepts llama.cpp's own `cache_prompt` request field. Not part of
+    /// the real OpenAI API; every other OpenAI-compatible engine here has so far
+    /// silently ignored it, until MAX's strict request schema rejected it outright
+    /// with a 400. False for every engine except llama.cpp.
+    pub supports_cache_prompt: bool,
 }
 
 /// A request made once the server is up, before the warmup (importing a model, loading it).
@@ -271,6 +280,10 @@ pub fn adapter(kind: EngineKind) -> Option<Box<dyn Engine>> {
         EngineKind::Vmlx => Some(Box::new(vmlx::Vmlx::pinned()?)),
         EngineKind::VllmMlx => Some(Box::new(vllm_mlx::VllmMlx::pinned()?)),
         EngineKind::Omlx => Some(Box::new(omlx::Omlx::from_env())),
+        EngineKind::Basalt => Some(Box::new(basalt::Basalt::from_env())),
+        EngineKind::Max => Some(Box::new(max::Max::pinned()?)),
+        EngineKind::Lmdeploy => Some(Box::new(lmdeploy::Lmdeploy::from_env())),
+        EngineKind::TabbyApi => Some(Box::new(tabbyapi::TabbyApi::from_env())),
         _ => None,
     }
 }

@@ -113,6 +113,7 @@ impl Engine for LlamaCpp {
             tokenize_path: Some("/tokenize".to_owned()),
             extra_body: None,
             keeps_prompt_cache: false,
+            supports_cache_prompt: true,
         }
     }
 

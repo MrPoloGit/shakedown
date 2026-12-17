@@ -209,6 +209,44 @@ out to be stale relative to the installed CLI).
   same rule that made LocalBench's `.dmg` get SHA-256-verified before use in phase 2) — which is
   exactly why it's connect-only rather than an installed engine like mtplx/vmlx/vllm-mlx.
 
+## Basalt (`jesdga95/basalt`, researched 2026-12-17, user-requested)
+
+NVIDIA-Blackwell-only local inference engine: Linux/Windows x64 with an sm_120 Blackwell GPU, or
+the integrated Blackwell on a DGX Spark/RTX Spark (Arm64, sm_121). Never runs on macOS or any
+non-Blackwell NVIDIA card — this is the one hard constraint that shapes everything else below.
+Serves its own `.basalt` file format (version 2), converted from GGUF/safetensors sources by its
+own tooling, not something shakedown's catalog produces directly. Real, active project: ~8.9k
+stars, ~1.3k forks, 6,900+ commits, releases moving from v0.6.1 to v0.8.0 across December 2026
+alone — fast-moving, so pin a tag and re-test on upgrade rather than tracking latest. MIT-licensed;
+forked from Strata, with kernels from Infernix, NInfer, and ggml/llama.cpp.
+
+**Installation**: ships prebuilt, checksummed archives per release — each one's SHA-256 and the
+CUDA/driver floor it needs are listed in a `release.json`, signed with minisign. This is actually
+*better* pinning than LM Studio or oMLX have (a real manifest + signature, not just a bare `.dmg`
+or no artifact at all) and would normally qualify it as an "shakedown installs and verifies it"
+engine like llama.cpp. The blocker is different: even a perfectly hash-verified archive needs a
+Blackwell GPU to actually launch, and this project has none. So it's connect-only for the same
+practical reason as LM Studio/oMLX (no way to exercise an install here), even though the
+*download* itself would have been the most verifiable of the three. Revisit once phase 3 (Linux +
+NVIDIA) brings real GPU hardware into scope — at that point, if it's still Blackwell-only, it may
+be worth building toward a real install rather than staying connect-only, since the archives are
+there for it.
+
+**API**: OpenAI-compatible (`/v1/chat/completions`, `/v1/completions`, `/v1/responses`), plus
+Anthropic (`/v1/messages`) and llama.cpp/KoboldCpp compatibility routes. Real documented
+`GET /health` endpoint reporting a `loaded` field — better than LM Studio/oMLX, neither of which
+documents a dedicated health path. `GET /v1/models` for the models list. SSE streaming per the API
+docs. Server logs show a `pp=<prompt tokens>/<cached>c` line on every completion with no
+documented way to turn prompt caching off (no `cache_prompt`-style request field found), so
+`src/engines/basalt.rs` sets `keeps_prompt_cache: true` — same treatment as Ollama — rather than
+assuming it behaves like llama.cpp's opt-in cache. Not yet confirmed against a live server.
+
+**Not confirmed** (would need the real Blackwell hardware this project doesn't have): the exact
+`/health` JSON shape beyond the `loaded` field, the full `basalt serve` flag list (only
+`--max-context`/`--max-running`/`--kv`/`--config` were documented well enough to be confident
+about), and whether it ever emits a structured OOM error body (no HTTP 507 found; "start refused
+for its settings" exits with code 78 instead, which isn't a runtime OOM signal).
+
 ### Explicitly deferred (not silently dropped)
 
 - **vllm-metal** — vLLM's own *official* Apple Silicon backend (a different project from the
@@ -236,3 +274,93 @@ not because it changed anything about the plan.
 `curl` requests against a real cached model on this Mac mini. LM Studio and oMLX's connect-only
 behavior is still only cross-checked against documentation, not a live instance of either app —
 flagged above and in `docs/CHECKLIST.md` as needing real-hardware confirmation.
+
+## MAX (`modular/modular`, researched and verified 2026-12-17, user-requested)
+
+Modular's own inference server (`max serve`), distinct from the `max/python/max/pipelines` model
+library it's built on. Unlike every other engine added this session, genuinely installed and run
+end-to-end against a real model on this Mac mini — not just researched from docs.
+
+**Installation**: `pip install "max[serve,contrib]"` (the `contrib` extra is required too; the base
+`max[serve]` package refuses some architectures — found by actually running it, see below). PyPI
+ships real macOS arm64 wheels (`macosx_13_0_arm64`) alongside manylinux x86_64/aarch64, but no
+Windows wheel and no Intel Mac wheel. Installed into shakedown's own pinned uv venv, same mechanism
+as mtplx/vmlx/vllm-mlx (`src/engines/max.rs`, `engines/max.yaml`, `engines/max-requirements.txt`).
+
+**Hardware**: `--devices=cpu` works everywhere, including this Mac — MAX has no Metal backend, so
+CPU is the only mode Apple Silicon can use at all. `--devices=gpu` targets NVIDIA/AMD, not wired
+into the adapter yet (this project has no such hardware to test it against); revisit at phase 3.
+
+**API**: OpenAI-compatible (`/v1/completions`, `/v1/chat/completions`, `/v1/responses`), plus a
+real `GET /health` (plain 200, confirmed from the installed package's own source,
+`max/serve/api_server.py`) and `GET /v1/models`. Response `usage.prompt_tokens_details.cached_tokens`
+exists; launched with `--no-enable-prefix-caching` so this project's own measurements aren't
+affected by it. `--model-path` accepts a local directory (standard HF safetensors layout:
+`config.json` + tokenizer files + sharded `.safetensors`) or a HF repo id.
+
+**Real bugs found by actually running it**, not just adapter code: MAX needed the `Safetensors`
+model format treated as a directory (like MLX), not a single file (like GGUF) —
+`src/models/cache.rs`'s `launch_path()` was wrong for every format but GGUF/MLX, just never
+exercised since nothing used `Safetensors` before. MAX's strict pydantic request schema 400'd on
+llama.cpp's `cache_prompt` field, which the shared OpenAI request body sent unconditionally to
+every engine — fixed by gating it behind a new `Endpoint::supports_cache_prompt` (true only for
+llama.cpp). And MAX's own "Model Worker" subprocess (`multiprocessing.get_context("spawn")`)
+couldn't resolve its standard library when launched by shakedown specifically — needed `PYTHONHOME`
+set explicitly, read from the venv's own `pyvenv.cfg`. None of these were MAX-specific
+adapter bugs; all three were latent gaps in shared code that this was simply the first engine to
+exercise.
+
+**Confidence**: high — this is the one engine added in this session with a full real-hardware
+verification run through shakedown's actual CLI, not just documentation research or a manual
+`curl` test against a hand-started server.
+
+## LMDeploy (`InternLM/lmdeploy`, researched 2026-12-17)
+
+Inference and serving toolkit from InternLM, built around TurboMind (its own CUDA kernels) with a
+PyTorch backend as an alternative. Linux and Windows with NVIDIA GPUs only. Shakedown talks to it
+through its `api_server` (`lmdeploy serve api_server`, default port 23333), and never installs or
+launches it.
+
+**Installation**: genuinely pip-installable with pinned wheels (`pip install lmdeploy`, CUDA 12.8
+prebuilt), which is better pinning than LM Studio or oMLX have. The blocker is platform: PyPI ships
+no macOS wheel at all, only `manylinux` x86_64/aarch64 and `win_amd64`. There is no way to install
+it, or even check its exact `api_server` flags against a real package, on this Mac. So it's
+connect-only, the same practical reasoning as oMLX and Basalt, even though its own install story is
+more verifiable than either. Revisit once phase 3 (Linux + NVIDIA) brings real GPU hardware into
+scope, at which point a pinned-wheel install may become practical.
+
+**API**: OpenAI-compatible (`/v1/chat/completions`, `/v1/completions`, `/v1/models`). No dedicated
+health endpoint is documented, so `/v1/models` serves as both the health check and the models list,
+the same pattern as LM Studio and oMLX. Adapter is `src/engines/lmdeploy.rs`, configured by
+`SHAKEDOWN_LMDEPLOY_URL` (default `http://127.0.0.1:23333`).
+
+**Not confirmed** (would need an NVIDIA box and a running `api_server`): whether `/v1/models` is
+reliable as a readiness signal while the model is still loading, the exact `api_server` flag list
+against an installed package, and whether it emits a structured OOM error body rather than text
+only.
+
+## TabbyAPI (`theroyallab/tabbyAPI`, researched 2026-12-17)
+
+The official server for ExLlamaV3, the EXL3 quantized-model inference library. Linux with an
+NVIDIA or AMD GPU, or Windows with NVIDIA. Never macOS. Shakedown talks to a TabbyAPI server the
+user already started, default `http://127.0.0.1:5000` (`SHAKEDOWN_TABBYAPI_URL` overrides it), and
+never installs or launches it.
+
+**Installation**: not installed the way mtplx, vmlx or vllm-mlx are. Its own `start.sh` /
+`start.bat` clones the repo and, on first run, detects the GPU and installs whichever
+CUDA/ROCm-matched PyTorch/ExLlamaV3 build it picks. So there is no single version shakedown can
+pin and hash-verify itself. A GHCR Docker image exists too, but this project has no
+container-based install mechanism yet. Connect-only for those reasons, same as oMLX and Basalt.
+
+**API**: OpenAI-compatible, with `/v1/models` serving as the health and models-list check, the
+same pattern as the other connect-only engines. No dedicated health endpoint is documented.
+
+**Authentication**: TabbyAPI requires an API key by default, generated fresh on each server start
+and printed to its console. Shakedown has no way to read that key, and no mechanism yet to attach an
+`Authorization` header to requests. So the user must set `disable_auth: true` in their TabbyAPI
+`config.yml` before shakedown can talk to it at all. This is the one setup step beyond starting the
+server, and it's called out in `docs/CHECKLIST.md`'s backlog.
+
+**Not confirmed** (would need an NVIDIA/AMD box and a running TabbyAPI): the exact `/v1/models`
+response shape, whether `disable_auth` behaves identically across TabbyAPI versions, and whether it
+emits a structured OOM error body.

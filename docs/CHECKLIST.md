@@ -163,6 +163,69 @@ nothing gets lost. See PRIOR-ART.md for the research behind the engine choices b
 - [x] vmlx adapter (pip-installed) — `src/engines/vmlx.rs`
 - [x] vllm-mlx adapter (pip-installed) — `src/engines/vllm_mlx.rs`
 - [x] oMLX adapter (connect-only) — `src/engines/omlx.rs`
+- [x] Basalt adapter (connect-only) — `src/engines/basalt.rs`. Researched 17 December 2026
+      (`jesdga95/basalt`): an NVIDIA-Blackwell-only engine (Linux/Windows x64 sm_120, DGX/RTX Spark
+      sm_121) — never runs on this Mac, so unlike LM Studio/oMLX there's no path to ever verify it
+      on the hardware this project actually has. Ships pinned, checksummed release archives
+      (`release.json` SHA-256 + minisign), which would normally make it an "install it ourselves"
+      engine like llama.cpp — but running one of those archives needs the Blackwell GPU this
+      machine doesn't have, so connect-only is the only option regardless of how well-pinned the
+      download is. Reuses the same `/health`/`/v1/models` endpoints and `keeps_prompt_cache: true`
+      choice as the other connect-only engines (its server log reports a cached-token count with no
+      documented way to disable caching, same reasoning as Ollama). See PRIOR-ART.md for the fuller
+      writeup and what's still unconfirmed (exact `/health` JSON shape, full `serve` flag list,
+      OOM error body).
+- [x] MAX adapter (pip-installed) — `src/engines/max.rs`. Added 17 December 2026 (user-requested),
+      and unlike every other engine added that day, genuinely verified end-to-end on this Mac mini:
+      `pip install "max[serve,contrib]"` into its own pinned uv venv (CPU-only — MAX has no Metal
+      backend, so Apple Silicon only ever runs this way), real inference against `qwen3-1.7b`
+      through shakedown's full download→install→launch→measure→cleanup pipeline — 8.8 tok/s
+      generation, 113 tok/s prompt. Surfaced and fixed three real bugs along the way, not just
+      adapter-specific quirks:
+      1. **`src/models/cache.rs`'s `launch_path()`** treated `ModelFormat::Safetensors` like GGUF
+         (a single file) instead of like MLX (a directory with `config.json`/tokenizer files
+         alongside the weights) — every prior engine using `Safetensors` (vLLM/SGLang/TensorRT-LLM/
+         NInfer) was a placeholder with no adapter, so this never got exercised until now. Fixed by
+         matching `Safetensors` to the MLX branch; added a direct unit test
+         (`launch_path_is_a_directory_for_every_multi_file_format`).
+      2. The shared OpenAI request body (`src/load/stream.rs`'s `body()`) always sent llama.cpp's
+         own `cache_prompt` field. Every other OpenAI-compatible engine tested so far silently
+         ignored it; MAX's strict pydantic schema rejected it outright with a 400
+         (`extra_forbidden`). Fixed by adding `Endpoint::supports_cache_prompt` (true only for
+         llama.cpp, since `cache_prompt` was never a real OpenAI field to begin with) and gating the
+         body field on it.
+      3. MAX forks a "Model Worker" subprocess via Python's `multiprocessing.get_context("spawn")`;
+         that respawned child failed to resolve its own standard library
+         (`ModuleNotFoundError: No module named '_struct'`) when launched by shakedown, even though
+         the identical binary worked fine run directly from a shell. uv's standalone CPython build
+         needs `PYTHONHOME` set explicitly for this bootstrap path — fixed in `Max::env()` by reading
+         the venv's own `pyvenv.cfg` (`home = <base install>/bin`) and setting `PYTHONHOME` to its
+         parent.
+      Also needed `max[contrib]` alongside `max[serve]` — the base package alone refuses Qwen3's
+      architecture ("Its 'text_generation' implementation ships in the 'max[contrib]' extra"),
+      found only by actually running it against a real model. Added a new catalog source
+      (`Qwen/Qwen3-1.7B`, plain unquantized HF safetensors, `quant: 16bit`) since nothing in the
+      catalog had a `safetensors`-format source before this. NVIDIA/AMD GPU dispatch (`--devices
+      gpu`) isn't wired through yet — hardcoded to `--devices cpu`, the only thing this project's
+      hardware can exercise; revisit once phase 3 (Linux + NVIDIA) exists.
+- [x] LMDeploy adapter (connect-only) — `src/engines/lmdeploy.rs`. Researched 17 December 2026
+      (`InternLM/lmdeploy`): genuinely pip-installable with pinned wheels, but PyPI ships no macOS
+      wheel at all (only manylinux x86_64/aarch64 and win_amd64), and it needs NVIDIA Linux/Windows
+      hardware this project doesn't have — so there's no way to install or verify it from this Mac,
+      and connect-only is the only option. Reuses the same `/v1/models` health+model-list pattern as
+      LM Studio/oMLX, since no dedicated health endpoint is documented. See PRIOR-ART.md for the
+      fuller writeup and what's still unconfirmed (no live `api_server` run, exact `api_server` flag
+      list against an installed package).
+- [x] TabbyAPI adapter (connect-only) — `src/engines/tabbyapi.rs`. Researched 17 December 2026
+      (`theroyallab/tabbyAPI`, the official ExLlamaV3 server): not installed the way mtplx/vmlx/
+      vllm-mlx are — its own `start.sh`/`start.bat` clones the repo and, on first run, installs a
+      GPU-matched PyTorch/ExLlamaV3 build of its own choosing, so there's no single version
+      shakedown can pin and hash-verify. Needs NVIDIA/AMD Linux or NVIDIA Windows, never macOS.
+      Requires an API key by default (generated per server start and printed to its console);
+      shakedown has no way to read or attach that key, so the user must set `disable_auth: true` in
+      its `config.yml` before shakedown can talk to it at all. Same `/v1/models` health+model-list
+      pattern as the other connect-only engines. See PRIOR-ART.md for the fuller writeup and what's
+      still unconfirmed.
 - [x] Real-hardware verification run of mtplx, vmlx, vllm-mlx (pip-installed): all three ran
       cleanly against `qwen3-1.7b` at both 4k and 16k context with real generation throughput
       measured. Also re-confirmed llama.cpp, mlx and ollama still work correctly after the Part A
@@ -258,6 +321,27 @@ nothing gets lost. See PRIOR-ART.md for the research behind the engine choices b
       `shakedown run --engine lm-studio` / `--engine omlx` to verify for real and confirm the
       "known unknowns" flagged when these adapters were built (LM Studio's SSE stream shape, its
       exact "loaded" state string, and oMLX's health-check behavior, none of which are documented).
+- [ ] **Basalt real-hardware verification.** Built and unit-tested (`src/engines/basalt.rs`), but
+      never run against a live instance — and unlike the item above, this isn't just blocked on
+      the user starting an app: it needs an NVIDIA Blackwell GPU (or a DGX/RTX Spark), which
+      doesn't exist anywhere in this project's current hardware. Revisit once phase 3 (Linux
+      single machine + multi-GPU) brings NVIDIA hardware into scope. If/when that happens: start
+      `basalt serve --config <file>` on the Blackwell box (default port 8080, per its own example
+      config) and run `shakedown run --engine basalt` against it, confirming the "known unknowns"
+      from the PRIOR-ART.md writeup (exact `/health` response shape, whether it really can't
+      disable prompt caching, the full `serve` flag list beyond `--max-context`/`--max-running`).
+- [ ] **LMDeploy and TabbyAPI real-hardware verification.** Both built and unit-tested
+      (`src/engines/lmdeploy.rs`, `src/engines/tabbyapi.rs`), neither run against a live instance,
+      and neither can be verified on this Mac: LMDeploy's PyPI package has no macOS wheel at all, and
+      TabbyAPI never runs on macOS. Both need NVIDIA Linux/Windows hardware (TabbyAPI also runs on
+      AMD Linux), which this project doesn't have, so this is phase 3 scope, same as the Basalt item
+      above. If/when that hardware exists: for LMDeploy, `pip install lmdeploy` on the box, start
+      `lmdeploy serve api_server <model>` (default port 23333), and run `shakedown run --engine
+      lmdeploy` against it. For TabbyAPI, the user must first set `disable_auth: true` in its
+      `config.yml`, since shakedown can't read or attach the auto-generated API key, then start the
+      server (default port 5000) and run `shakedown run --engine tabbyapi`. Confirm the "known
+      unknowns" from the PRIOR-ART.md writeups (exact `/v1/models` behavior as a readiness signal,
+      the `api_server` flag list, `disable_auth` behavior across TabbyAPI versions).
 
 ---
 

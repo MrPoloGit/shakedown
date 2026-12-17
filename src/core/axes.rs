@@ -51,11 +51,27 @@ pub enum EngineKind {
     /// oMLX, run headless. Connect-only: the user installs and starts it.
     #[serde(rename = "omlx")]
     Omlx,
+    /// Basalt, on an NVIDIA Blackwell host. Connect-only: the user installs and starts it.
+    #[serde(rename = "basalt")]
+    Basalt,
+    /// Modular's MAX inference server: CPU or NVIDIA/AMD GPU, pip-installed into its own
+    /// environment.
+    #[serde(rename = "max")]
+    Max,
+    /// LMDeploy (TurboMind/PyTorch engines), on NVIDIA Linux/Windows. Connect-only: no
+    /// macOS build exists to install.
+    #[serde(rename = "lmdeploy")]
+    Lmdeploy,
+    /// TabbyAPI, the official server for ExLlamaV3, on NVIDIA/AMD Linux or NVIDIA Windows.
+    /// Connect-only: its own install script picks GPU-specific builds at run time rather
+    /// than a version shakedown can pin and hash itself.
+    #[serde(rename = "tabbyapi")]
+    TabbyApi,
 }
 
 impl EngineKind {
     /// Every engine, in declaration order.
-    pub const ALL: [EngineKind; 12] = [
+    pub const ALL: [EngineKind; 16] = [
         EngineKind::LlamaCpp,
         EngineKind::Mlx,
         EngineKind::Ollama,
@@ -68,6 +84,10 @@ impl EngineKind {
         EngineKind::Vmlx,
         EngineKind::VllmMlx,
         EngineKind::Omlx,
+        EngineKind::Basalt,
+        EngineKind::Max,
+        EngineKind::Lmdeploy,
+        EngineKind::TabbyApi,
     ];
 
     /// The name used in config files and output.
@@ -85,13 +105,20 @@ impl EngineKind {
             EngineKind::Vmlx => "vmlx",
             EngineKind::VllmMlx => "vllm-mlx",
             EngineKind::Omlx => "omlx",
+            EngineKind::Basalt => "basalt",
+            EngineKind::Max => "max",
+            EngineKind::Lmdeploy => "lmdeploy",
+            EngineKind::TabbyApi => "tabbyapi",
         }
     }
 
     /// The weight format this engine loads.
     pub fn format(self) -> ModelFormat {
         match self {
-            EngineKind::LlamaCpp | EngineKind::Ollama | EngineKind::LmStudio => ModelFormat::Gguf,
+            EngineKind::LlamaCpp
+            | EngineKind::Ollama
+            | EngineKind::LmStudio
+            | EngineKind::Basalt => ModelFormat::Gguf,
             EngineKind::Mlx
             | EngineKind::Mtplx
             | EngineKind::Vmlx
@@ -100,7 +127,10 @@ impl EngineKind {
             EngineKind::Vllm
             | EngineKind::Sglang
             | EngineKind::TensorrtLlm
-            | EngineKind::Ninfer => ModelFormat::Safetensors,
+            | EngineKind::Ninfer
+            | EngineKind::Max
+            | EngineKind::Lmdeploy
+            | EngineKind::TabbyApi => ModelFormat::Safetensors,
         }
     }
 }

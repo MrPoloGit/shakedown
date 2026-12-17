@@ -20,6 +20,7 @@ fn endpoint(server: &FakeServer, extra_body: Option<serde_json::Value>) -> Endpo
         tokenize_path: None,
         extra_body,
         keeps_prompt_cache: false,
+        supports_cache_prompt: false,
     }
 }
 
@@ -45,6 +46,7 @@ fn extra_fields_are_added_to_every_request_body() {
         tokenize_path: None,
         extra_body: Some(json!({"logit_bias": {"151645": -100}})),
         keeps_prompt_cache: false,
+        supports_cache_prompt: false,
     };
     let request = Request {
         prompt: "hi".to_owned(),
