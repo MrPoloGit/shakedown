@@ -289,14 +289,25 @@ models:
   # cache). layers/kv_heads/head_dim below describe only the 10 full-attention
   # layers, since the KV-cache formula in src/models/mod.rs assumes uniform
   # dense attention; this undercounts the small linear layers' constant state,
-  # which is negligible next to 57B params of weights. `quant: 4bit` is the
-  # closest enum label for both sources, neither of which is a literal 4-bit
-  # quant: the GGUF one is unsloth's dynamic "UD-IQ1_S" (~1.6 bits/weight
-  # average); the MLX one is mlx-community's "3bit-text" (3-bit, no vision
-  # tower). Both were picked specifically to fit this machine's 26.8GB GPU
-  # limit — mlx-community's plain 4-bit MLX quant (~32.2GB) does not fit and
-  # isn't listed. Real byte-exact size_bytes/sha256 below are what's actually
-  # downloaded and checked either way.
+  # which is negligible next to 57B params of weights.
+  #
+  # GGUF sources are ggml-org's own native imatrix quants (ggml-org is the
+  # org that added llama.cpp's qwen4_moe support, so these are the most
+  # directly supported quants available). `quant` here is an ORDINAL ranking
+  # (smallest/cheapest to largest/most faithful), not a literal bit count:
+  # Q2_K (~25.95GB) is the only one of the three that fits this machine's
+  # 26.8GB GPU limit, so it's `4bit`; Q4_K_M (~30.6GB) and Q8_0 (~45.6GB)
+  # don't fit and are kept anyway as `8bit`/`16bit`, deliberately, as
+  # over-capacity data points (same reasoning as the oversized plain 4-bit
+  # MLX quant below) — expect both to be predicted won't-fit and skipped
+  # before any download, unless the GPU memory limit is raised first
+  # (`sudo sysctl iogpu.wired_limit_mb`).
+  #
+  # The MLX source is mlx-community's "3bit-text" (3-bit, no vision tower,
+  # ~24.3GB, fits) — `quant: 4bit` there is likewise the closest enum label,
+  # not literal; mlx-community's plain 4-bit MLX quant (~32.2GB) doesn't fit
+  # and isn't listed. Real byte-exact size_bytes/sha256 below are what's
+  # actually downloaded and checked either way.
   - name: qwen4-35b-a3b
     family: qwen4
     params_b: 57.0
@@ -307,15 +318,46 @@ models:
     sources:
       - format: gguf
         quant: 4bit
-        repo: unsloth/Qwen4-35B-A3B-GGUF
-        revision: 3260a77d6f04ad2a5b227b1915b6a1d148140fad
-        file: UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf
-        size_bytes: 9752076384
-        sha256: 4356054864a5999aabbf931e13198f0c05bc3e9a65f95ab625caa412a2ce25ee
+        repo: ggml-org/Qwen4-35B-A3B-GGUF
+        revision: 3491e7cd686ae33d406931faf76db98fc6cb9c06
+        file: Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf
+        size_bytes: 10948256
+        sha256: 6461af7b5ba3b888925e85cfbd15834705e30e69234c528963170b1ee051efd1
         extra_files:
-          - file: UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00002-of-00002.gguf
-            size_bytes: 11520258240
-            sha256: 419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4
+          - file: Qwen4-35B-A3B-Q2_K-00002-of-00003.gguf
+            size_bytes: 23459811904
+            sha256: 71b83f6501e5356adffa7ae5c4dbb485018e2c47b9c1784b44d903cc31af174f
+          - file: Qwen4-35B-A3B-Q2_K-00003-of-00003.gguf
+            size_bytes: 4393913760
+            sha256: 92caba995e51efe9f9ccca4752f14d4cf753d893e7ed57d5d171483f66a86f8f
+      - format: gguf
+        quant: 8bit
+        repo: ggml-org/Qwen4-35B-A3B-GGUF
+        revision: 3491e7cd686ae33d406931faf76db98fc6cb9c06
+        file: Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf
+        size_bytes: 10948032
+        sha256: 3541f3a49fa532033534566924d059f408365636fb0bb7e43743e3a1868e972c
+        extra_files:
+          - file: Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf
+            size_bytes: 27989660224
+            sha256: 5adee87dac6970b651dae0221d822f8ffbe99f3dbd49b9f654c750ae091a0634
+          - file: Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf
+            size_bytes: 4897230240
+            sha256: 70d8ede707bb6c36bdd91c3d728b76378e61a991177cdcc7b65bee70dde5f5e7
+      - format: gguf
+        quant: 16bit
+        repo: ggml-org/Qwen4-35B-A3B-GGUF
+        revision: 3491e7cd686ae33d406931faf76db98fc6cb9c06
+        file: Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf
+        size_bytes: 10948032
+        sha256: b03df4acf9c15005f646f0fe5800e08f6612d8e91542037c5efec740752afe97
+        extra_files:
+          - file: Qwen4-35B-A3B-Q8_0-00002-of-00003.gguf
+            size_bytes: 42619392576
+            sha256: 3c4409015f3c39342f41797094ba5d0789c4001c8cf5ad0162292f9737146ff7
+          - file: Qwen4-35B-A3B-Q8_0-00003-of-00003.gguf
+            size_bytes: 6373625248
+            sha256: 1711040e2f336c3772a028c25efd184327278ee07461ae4f2e913da883f15a8d
       - format: mlx
         quant: 4bit
         repo: mlx-community/Qwen4-35B-A3B-3bit-text
