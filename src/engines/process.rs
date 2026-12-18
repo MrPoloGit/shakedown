@@ -44,15 +44,18 @@ impl EngineProcess {
         std::fs::create_dir_all(log_dir)?;
         let stdout_log = log_dir.join("engine-stdout.log");
         let stderr_log = log_dir.join("engine-stderr.log");
-        let child = tokio::process::Command::new(program)
+        let mut command = tokio::process::Command::new(program);
+        command
             .args(args)
             .envs(env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::null())
             .stdout(std::fs::File::create(&stdout_log)?)
             .stderr(std::fs::File::create(&stderr_log)?)
-            .process_group(0)
-            .kill_on_drop(true)
-            .spawn()?;
+            .kill_on_drop(true);
+        // Tokio only offers `process_group` on Unix; Windows gets no group.
+        #[cfg(unix)]
+        command.process_group(0);
+        let child = command.spawn()?;
         let pid = child
             .id()
             .ok_or_else(|| std::io::Error::other("engine exited before it had a pid"))?;
