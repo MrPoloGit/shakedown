@@ -438,6 +438,15 @@ models:
           - file: chat_template.jinja
             size_bytes: 11897
             sha256: 33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0
+  # Same architecture shape as qwen4-35b-a3b above (same base, fine-tune "f5d").
+  - name: qwen4-35b-a3b-f5d
+    family: qwen4
+    params_b: 57.0
+    active_params_b: 3.0
+    layers: 10
+    kv_heads: 2
+    head_dim: 256
+    sources: []
   # Same architecture shape as qwen3-30b-a3b above (uniform dense attention,
   # 48 layers), just a coder-tuned fine-tune of the same base.
   - name: qwen3-coder-30b-a3b
