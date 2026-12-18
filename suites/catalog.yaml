@@ -439,14 +439,63 @@ models:
             size_bytes: 11897
             sha256: 33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0
   # Same architecture shape as qwen4-35b-a3b above (same base, fine-tune "f5d").
-  - name: qwen4-35b-a3b-f5d
+  - name: qwen4-35b-a3b-fable5-coding
     family: qwen4
     params_b: 57.0
     active_params_b: 3.0
     layers: 10
     kv_heads: 2
     head_dim: 256
-    sources: []
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: cfzx008/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
+        revision: 34fa7e98014b95e077f2511a47ca3131aeef8cd4
+        file: Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-IQ2_XXS.gguf
+        size_bytes: 13698261024
+        sha256: 7005492cfb9ce10ec23e829ee9b6f3b91759ac2a7f606e59b12179029858699b
+      - format: gguf
+        quant: 4bit
+        repo: cfzx008/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
+        revision: 34fa7e98014b95e077f2511a47ca3131aeef8cd4
+        file: Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-IQ2_XS.gguf
+        size_bytes: 14681473056
+        sha256: 44f7736ceebc7245ad325a9150fac96203b2d034b20aaeea9fc9537aa7b1c18f
+      - format: gguf
+        quant: 8bit
+        repo: cfzx008/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
+        revision: 34fa7e98014b95e077f2511a47ca3131aeef8cd4
+        file: Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-Q3_K_M.gguf
+        size_bytes: 17406979808
+        sha256: 3ebea1bd5c59baa17f451a31b018d7f7daa7c7cebb183f036390ea5eade1c327
+      - format: gguf
+        quant: 8bit
+        repo: cfzx008/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
+        revision: 34fa7e98014b95e077f2511a47ca3131aeef8cd4
+        file: Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-IQ4_XS.gguf
+        size_bytes: 19661896672
+        sha256: 0b0380138afc7b992d0b6b1be3063d05e8f17a9a126689e6549c0f0d2a71816f
+      - format: gguf
+        quant: 8bit
+        repo: cfzx008/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
+        revision: 34fa7e98014b95e077f2511a47ca3131aeef8cd4
+        file: Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-Q4_K_M.gguf
+        size_bytes: 21997876448
+        sha256: a4190e24de5923275d6521e2587f9408b363cafb4348f3d8f4f2ab4f203cf00d
+      - format: gguf
+        quant: 16bit
+        repo: cfzx008/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
+        revision: 34fa7e98014b95e077f2511a47ca3131aeef8cd4
+        file: Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-Q6_K.gguf
+        size_bytes: 30504255520
+        sha256: ecd4da3fd81108077b8f48923beaf2a81df18f1574b5000f110eb6e01f68c2a0
+      - format: gguf
+        quant: 16bit
+        repo: cfzx008/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
+        revision: 34fa7e98014b95e077f2511a47ca3131aeef8cd4
+        file: Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-Q8_0.gguf
+        size_bytes: 39550017312
+        sha256: ea0c8acee4956d221c2f203792110028f823dcc4d6adf0991fff36909cde6fb0
   # Same architecture shape as qwen3-30b-a3b above (uniform dense attention,
   # 48 layers), just a coder-tuned fine-tune of the same base.
   - name: qwen3-coder-30b-a3b
