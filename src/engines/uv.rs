@@ -78,7 +78,10 @@ mod tests {
             .collect();
         for key in ["UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR", "UV_TOOL_DIR"] {
             let value = envs.iter().find(|(k, _)| *k == key).map(|(_, v)| v);
-            assert!(value.is_some_and(|v| v.starts_with("/sd/")), "{key}");
+            assert!(
+                value.is_some_and(|v| Path::new(v).starts_with("/sd")),
+                "{key}"
+            );
         }
     }
 }

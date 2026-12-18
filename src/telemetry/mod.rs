@@ -120,9 +120,27 @@ async fn sample(
 
 /// Resident memory of a process and everything it started, from `ps`. Engines
 /// like Ollama keep the model in a child process, so the parent alone says little.
+#[cfg(unix)]
 pub async fn process_rss(pid: u32) -> Option<Bytes> {
     let out = tokio::process::Command::new("ps")
         .args(["-Ao", "pid=,ppid=,rss="])
+        .output()
+        .await
+        .ok()?;
+    tree_rss(&String::from_utf8_lossy(&out.stdout), pid)
+}
+
+/// Same as the Unix version, but `ps` doesn't exist here: ask WMI through
+/// PowerShell for every process's id, parent id and working set instead.
+#[cfg(windows)]
+pub async fn process_rss(pid: u32) -> Option<Bytes> {
+    let out = tokio::process::Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $([math]::Floor($_.WorkingSetSize / 1024))\" }",
+        ])
         .output()
         .await
         .ok()?;

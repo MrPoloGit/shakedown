@@ -198,8 +198,14 @@ mod tests {
         let ollama = Ollama::with_binary("ollama");
         assert_eq!(ollama.args(&spec()), ["serve"]);
         let env: std::collections::HashMap<_, _> = ollama.env(&spec()).into_iter().collect();
-        assert_eq!(env["HOME"], "/runs/abc/ollama-home");
-        assert_eq!(env["OLLAMA_MODELS"], "/runs/abc/ollama-models");
+        assert_eq!(
+            env["HOME"],
+            spec().log_dir.join("ollama-home").to_string_lossy()
+        );
+        assert_eq!(
+            env["OLLAMA_MODELS"],
+            spec().log_dir.join("ollama-models").to_string_lossy()
+        );
         assert_eq!(env["OLLAMA_HOST"], "127.0.0.1:9200");
         assert_eq!(env["OLLAMA_CONTEXT_LENGTH"], "4096");
         assert_eq!(env["OLLAMA_NUM_PARALLEL"], "2");

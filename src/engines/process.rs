@@ -160,6 +160,7 @@ pub async fn kill_leftover(pid: u32, program: &str) -> bool {
     true
 }
 
+#[cfg(unix)]
 async fn runs_program(pid: u32, program: &str) -> bool {
     let Ok(out) = tokio::process::Command::new("ps")
         .args(["-o", "comm=", "-p", &pid.to_string()])
@@ -176,6 +177,28 @@ async fn runs_program(pid: u32, program: &str) -> bool {
             .is_some_and(|n| n.to_string_lossy() == program)
 }
 
+/// `ps` has no Windows equivalent; `tasklist`'s closest match is its CSV
+/// image-name column, quoted and including the `.exe` extension.
+#[cfg(windows)]
+async fn runs_program(pid: u32, program: &str) -> bool {
+    let Ok(out) = tokio::process::Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+        .output()
+        .await
+    else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let Some(image) = text.lines().next().and_then(|l| l.split(',').next()) else {
+        return false;
+    };
+    let image = image.trim_matches('"');
+    !program.is_empty()
+        && Path::new(image)
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy() == program)
+}
+
 /// A free localhost TCP port. Racy by nature; the engine fails fast if taken.
 pub fn free_port() -> std::io::Result<u16> {
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
@@ -185,6 +208,13 @@ pub fn free_port() -> std::io::Result<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The name `tasklist`/`ps` reports for the `sleep` test helper, as
+    /// `kill_leftover` callers would see it (Windows processes carry `.exe`).
+    #[cfg(windows)]
+    const SLEEP: &str = "sleep.exe";
+    #[cfg(not(windows))]
+    const SLEEP: &str = "sleep";
 
     #[tokio::test]
     async fn stop_ends_a_process_that_ignores_nothing() {
@@ -214,7 +244,7 @@ mod tests {
             "pid reuse must not kill strangers"
         );
         assert!(sys::is_alive(pid));
-        assert!(kill_leftover(pid, "sleep").await);
+        assert!(kill_leftover(pid, SLEEP).await);
         assert!(reaper.join().is_ok());
         assert!(!sys::is_alive(pid));
     }

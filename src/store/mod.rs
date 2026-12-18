@@ -573,6 +573,8 @@ mod tests {
         }
         let store = Store::open(&path).unwrap();
         assert_eq!(store.status(&a.id).unwrap(), RunStatus::Fetching);
+        // Windows refuses to remove a directory while the db file inside it is open.
+        drop(store);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
