@@ -1,0 +1,5 @@
+# Checkouts must be byte-for-byte the same on every OS: Windows runners'
+# core.autocrlf otherwise turns committed LF files into CRLF on checkout,
+# breaking any test that compares a committed file's bytes exactly
+# (e.g. the generated-vs-committed config schema check).
+* text=auto eol=lf
