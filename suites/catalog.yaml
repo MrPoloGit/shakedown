@@ -439,7 +439,7 @@ models:
             size_bytes: 11897
             sha256: 33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0
   # Same architecture shape as qwen4-35b-a3b above (same base, fine-tune "f5d").
-  - name: qwen4-35b-a3b-fable5-coding
+  - name: qwen4-35b-a3b-f5d
     family: qwen4
     params_b: 57.0
     active_params_b: 3.0
