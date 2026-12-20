@@ -365,6 +365,7 @@ mod tests {
             size_bytes: 1,
             sha256: "b".repeat(64),
             extra_files: Vec::new(),
+            companion: None,
         };
         assert_eq!(
             d.model_spec(&source).url,

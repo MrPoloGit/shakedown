@@ -190,6 +190,7 @@ mod tests {
             log_dir: "/runs/abc".into(),
             model_sha256: "ab".repeat(32),
             kv_cache_type: None,
+            ple_path: None,
         }
     }
 

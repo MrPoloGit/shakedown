@@ -100,6 +100,49 @@ pub struct ModelSource {
     /// The rest of the files when the model is a directory, in download order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra_files: Vec<SourceFile>,
+    /// A file from a different repo this source also needs — e.g. llama.cpp's
+    /// `--ple` per-layer embedding table, which some quants omit from every
+    /// download to avoid repeating a multi-GB file across quants. `None` for
+    /// every source that's fully self-contained.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<Companion>,
+}
+
+/// A file from a different repo than its source, downloaded and verified on its
+/// own, independent of which quant pulled it in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Companion {
+    /// Hugging Face repo, e.g. `banyohavlusu23/Qwen4-35B-A3B-PLE-Q8_0-GGUF`.
+    pub repo: String,
+    /// Full commit hash, so the file never changes under us.
+    pub revision: String,
+    /// File name in the repo.
+    pub file: String,
+    /// Exact size in bytes.
+    pub size_bytes: u64,
+    /// SHA-256 of the file, lower-case hex.
+    pub sha256: String,
+}
+
+impl Companion {
+    /// A single-file `ModelSource` for this companion, so it can reuse the same
+    /// download/cache machinery as any other file. `format`/`quant` are never
+    /// read for that purpose — they only matter for the source a companion
+    /// belongs to.
+    pub(crate) fn as_source(&self) -> ModelSource {
+        ModelSource {
+            format: ModelFormat::Gguf,
+            quant: Quant::Bits4,
+            repo: self.repo.clone(),
+            revision: self.revision.clone(),
+            file: self.file.clone(),
+            size_bytes: self.size_bytes,
+            sha256: self.sha256.clone(),
+            extra_files: Vec::new(),
+            companion: None,
+        }
+    }
 }
 
 impl ModelSource {
@@ -307,6 +350,24 @@ fn validate_sources(model: &ModelEntry) -> Result<(), ModelsError> {
             }
             if !names.insert(file.file) {
                 return Err(bad("a file is listed twice"));
+            }
+        }
+        if let Some(companion) = &source.companion {
+            if !is_hex(&companion.revision, 40) {
+                return Err(bad(
+                    "companion revision must be a full 40-character commit hash",
+                ));
+            }
+            if !is_hex(&companion.sha256, 64) {
+                return Err(bad("companion sha256 must be 64 lower-case hex characters"));
+            }
+            if companion.file.contains("..")
+                || companion.file.starts_with('/')
+                || companion.size_bytes == 0
+            {
+                return Err(bad(
+                    "companion file must be a plain relative name with a size",
+                ));
             }
         }
     }

@@ -173,6 +173,7 @@ mod tests {
             log_dir: "/logs/run1".into(),
             model_sha256: String::new(),
             kv_cache_type: None,
+            ple_path: None,
         };
         let args = v.args(&spec).join(" ");
         assert!(
@@ -201,6 +202,7 @@ mod tests {
             log_dir: "/logs/run1".into(),
             model_sha256: String::new(),
             kv_cache_type: None,
+            ple_path: None,
         };
         let endpoint = v.endpoint(&spec);
         assert_eq!(endpoint.model, "shakedown");

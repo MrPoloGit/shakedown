@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=../schemas/config.json
+defaults:
+  engines: [llama.cpp]
+  models: [inkling-2-mini]
+  quant: 4bit
+  context: 8k
+  concurrency: 1
+mode: defaults
+limits:
+  time: 1h
+  disk: 60GB
+  per_run_timeout: 30m

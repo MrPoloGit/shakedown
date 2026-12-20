@@ -25,6 +25,42 @@
     "suites"
   ],
   "$defs": {
+    "Companion": {
+      "description": "A file from a different repo than its source, downloaded and verified on its\nown, independent of which quant pulled it in.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "File name in the repo.",
+          "type": "string"
+        },
+        "repo": {
+          "description": "Hugging Face repo, e.g. `banyohavlusu23/Qwen4-35B-A3B-PLE-Q8_0-GGUF`.",
+          "type": "string"
+        },
+        "revision": {
+          "description": "Full commit hash, so the file never changes under us.",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "SHA-256 of the file, lower-case hex.",
+          "type": "string"
+        },
+        "size_bytes": {
+          "description": "Exact size in bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "repo",
+        "revision",
+        "file",
+        "size_bytes",
+        "sha256"
+      ]
+    },
     "ModelEntry": {
       "description": "One logical model, independent of engine format.",
       "type": "object",
@@ -111,6 +147,17 @@
       "description": "The files of a model for one format and quantization, pinned to a repo revision.\nGGUF is one file; MLX is a directory, so it lists `extra_files` too.",
       "type": "object",
       "properties": {
+        "companion": {
+          "description": "A file from a different repo this source also needs — e.g. llama.cpp's\n`--ple` per-layer embedding table, which some quants omit from every\ndownload to avoid repeating a multi-GB file across quants. `None` for\nevery source that's fully self-contained.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Companion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "extra_files": {
           "description": "The rest of the files when the model is a directory, in download order.",
           "type": "array",

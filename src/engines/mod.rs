@@ -2,10 +2,12 @@
 //! logs of one engine; everything else (readiness, stopping, load) is shared.
 
 pub mod basalt;
+pub mod freetoken;
 pub mod install;
 pub mod llamacpp;
 pub mod lmdeploy;
 pub mod lmstudio;
+pub mod magnitude;
 pub mod max;
 pub mod mlx;
 pub mod mtplx;
@@ -116,6 +118,12 @@ pub struct LaunchSpec {
     /// document a flag for it (today, just llama.cpp's `--cache-type-k`/
     /// `--cache-type-v`); every other engine ignores it.
     pub kv_cache_type: Option<KvCacheType>,
+    /// Local path to a model's companion file (e.g. a `--ple` per-layer embedding
+    /// table the model's own weights deliberately omit), when the catalog source
+    /// has one. `None` for every model that doesn't need one. Only read by engines
+    /// that document a flag for it (today, just llama.cpp's `--ple`/`-ot`); every
+    /// other engine ignores it.
+    pub ple_path: Option<PathBuf>,
 }
 
 /// A KV-cache quantization type, where an engine exposes one.
@@ -172,6 +180,11 @@ pub enum Protocol {
     /// Ollama's `POST /api/generate` in raw mode, with one JSON object per line.
     /// Its OpenAI endpoint wraps prompts in the model's chat template.
     OllamaGenerate,
+    /// Magnitude's `POST /inference/v1/chat/completions`: no raw/completions endpoint
+    /// is documented, so unlike every other protocol here the prompt goes in as a
+    /// single chat message and the engine's chat template wraps it — measured prompt
+    /// token counts include that wrapper, not just the catalog prompt text.
+    MagnitudeChat,
 }
 
 /// How to talk to a running engine.
@@ -272,7 +285,7 @@ pub trait Engine: Send + Sync {
 /// Adapters available in this build.
 pub fn adapter(kind: EngineKind) -> Option<Box<dyn Engine>> {
     match kind {
-        EngineKind::LlamaCpp => Some(Box::new(llamacpp::LlamaCpp::pinned()?)),
+        EngineKind::LlamaCpp => Some(Box::new(llamacpp::LlamaCpp::resolve()?)),
         EngineKind::Mlx => Some(Box::new(mlx::Mlx::pinned()?)),
         EngineKind::Ollama => Some(Box::new(ollama::Ollama::pinned()?)),
         EngineKind::LmStudio => Some(Box::new(lmstudio::LmStudio::from_env())),
@@ -284,6 +297,8 @@ pub fn adapter(kind: EngineKind) -> Option<Box<dyn Engine>> {
         EngineKind::Max => Some(Box::new(max::Max::pinned()?)),
         EngineKind::Lmdeploy => Some(Box::new(lmdeploy::Lmdeploy::from_env())),
         EngineKind::TabbyApi => Some(Box::new(tabbyapi::TabbyApi::from_env())),
+        EngineKind::FreeToken => Some(Box::new(freetoken::FreeToken::from_env())),
+        EngineKind::Magnitude => Some(Box::new(magnitude::Magnitude::from_env())),
         _ => None,
     }
 }

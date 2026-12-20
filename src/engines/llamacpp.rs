@@ -28,6 +28,18 @@ impl LlamaCpp {
             binary: Some(binary.into()),
         }
     }
+
+    /// `SHAKEDOWN_LLAMACPP_BINARY`, if set, over the pinned release build.
+    ///
+    /// Some GGUFs (e.g. ones storing weights in a rotated basis) need a
+    /// `llama-server` built from source with a model-specific patch no upstream
+    /// release ships; this lets a user build that once and point shakedown at it.
+    pub fn resolve() -> Option<LlamaCpp> {
+        match std::env::var("SHAKEDOWN_LLAMACPP_BINARY") {
+            Ok(path) if !path.is_empty() => Some(LlamaCpp::with_binary(path)),
+            _ => LlamaCpp::pinned(),
+        }
+    }
 }
 
 impl Engine for LlamaCpp {
@@ -99,6 +111,18 @@ impl Engine for LlamaCpp {
                 kv.as_str().to_owned(),
                 "--cache-type-v".to_owned(),
                 kv.as_str().to_owned(),
+            ]);
+        }
+        // Some quants (e.g. Qwen4-35B-A3B's per-fine-tune GGUFs) deliberately omit
+        // their per-layer embedding table to avoid repeating a multi-GB file across
+        // quants; it's downloaded separately and passed here. Kept in system RAM,
+        // not GPU memory, since it's irrelevant to the model's own compute path.
+        if let Some(ple) = &spec.ple_path {
+            args.extend([
+                "--ple".to_owned(),
+                ple.to_string_lossy().into_owned(),
+                "-ot".to_owned(),
+                "per_layer_token_embd=CPU".to_owned(),
             ]);
         }
         args
@@ -219,6 +243,7 @@ mod tests {
             log_dir: "/logs".into(),
             model_sha256: String::new(),
             kv_cache_type: None,
+            ple_path: None,
         };
         let args = engine.args(&spec).join(" ");
         assert!(args.contains("--ctx-size 32768 --parallel 4"), "{args}");
@@ -239,10 +264,47 @@ mod tests {
             log_dir: "/logs".into(),
             model_sha256: String::new(),
             kv_cache_type: Some(KvCacheType::Q8_0),
+            ple_path: None,
         };
         let args = engine.args(&spec).join(" ");
         assert!(args.contains("--flash-attn on"), "{args}");
         assert!(args.contains("--cache-type-k q8_0"), "{args}");
         assert!(args.contains("--cache-type-v q8_0"), "{args}");
+    }
+
+    #[test]
+    fn ple_path_adds_ple_and_offload_flags() {
+        let engine = LlamaCpp::with_binary("llama-server");
+        let spec = LaunchSpec {
+            model: "/m/q.gguf".into(),
+            context: 8192,
+            slots: 1,
+            port: 9000,
+            log_dir: "/logs".into(),
+            model_sha256: String::new(),
+            kv_cache_type: None,
+            ple_path: Some("/m/ple.gguf".into()),
+        };
+        let args = engine.args(&spec).join(" ");
+        assert!(args.contains("--ple /m/ple.gguf"), "{args}");
+        assert!(args.contains("-ot per_layer_token_embd=CPU"), "{args}");
+    }
+
+    #[test]
+    fn no_ple_path_omits_ple_flags() {
+        let engine = LlamaCpp::with_binary("llama-server");
+        let spec = LaunchSpec {
+            model: "/m/q.gguf".into(),
+            context: 8192,
+            slots: 1,
+            port: 9000,
+            log_dir: "/logs".into(),
+            model_sha256: String::new(),
+            kv_cache_type: None,
+            ple_path: None,
+        };
+        let args = engine.args(&spec).join(" ");
+        assert!(!args.contains("--ple"), "{args}");
+        assert!(!args.contains("-ot"), "{args}");
     }
 }

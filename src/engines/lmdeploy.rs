@@ -134,6 +134,7 @@ mod tests {
             log_dir: "/logs".into(),
             model_sha256: String::new(),
             kv_cache_type: None,
+            ple_path: None,
         };
         let endpoint = lmdeploy.endpoint(&spec);
         assert_eq!(endpoint.base_url, "http://127.0.0.1:23333");

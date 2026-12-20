@@ -208,6 +208,20 @@ pub async fn ensure_model(
     Ok(launch_path(paths, source))
 }
 
+/// Makes sure a source's companion file (from its own, separate repo) is present
+/// and verified, downloading it if missing. Returns its path.
+pub async fn ensure_companion(
+    store: &mut Store,
+    downloader: &Downloader,
+    paths: &Paths,
+    companion: &crate::models::Companion,
+    free_space: &impl Fn(&Path) -> Option<u64>,
+    progress: impl FnMut(u64, u64) + Send,
+) -> Result<PathBuf, CacheError> {
+    let source = companion.as_source();
+    ensure_file(store, downloader, paths, &source, free_space, progress).await
+}
+
 async fn ensure_file(
     store: &mut Store,
     downloader: &Downloader,
@@ -345,6 +359,7 @@ mod tests {
             size_bytes: 1,
             sha256: "b".repeat(64),
             extra_files: Vec::new(),
+            companion: None,
         }
     }
 

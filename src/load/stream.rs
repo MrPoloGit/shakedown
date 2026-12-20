@@ -124,6 +124,16 @@ pub fn body(endpoint: &Endpoint, request: &Request, cache_prompt: bool) -> Value
             "stream": true,
             "options": {"num_predict": request.max_tokens, "temperature": 0},
         }),
+        // No raw/completions endpoint is documented, so the prompt goes in as one
+        // chat message (see `Protocol::MagnitudeChat`'s doc comment).
+        Protocol::MagnitudeChat => json!({
+            "model": endpoint.model,
+            "messages": [{"role": "user", "content": request.prompt}],
+            "max_tokens": request.max_tokens,
+            "temperature": 0,
+            "stream": true,
+            "stream_options": {"include_usage": true},
+        }),
     };
     if let (Some(Value::Object(extra)), Some(map)) = (&endpoint.extra_body, body.as_object_mut()) {
         map.extend(extra.clone());
@@ -136,6 +146,7 @@ fn completions_path(endpoint: &Endpoint) -> &'static str {
     match endpoint.protocol {
         Protocol::OpenAi => "/v1/completions",
         Protocol::OllamaGenerate => "/api/generate",
+        Protocol::MagnitudeChat => "/inference/v1/chat/completions",
     }
 }
 
@@ -220,6 +231,7 @@ fn apply_event(
     match protocol {
         Protocol::OpenAi => apply_openai_event(data, at, result),
         Protocol::OllamaGenerate => apply_ollama_event(data, at, result),
+        Protocol::MagnitudeChat => apply_openai_chat_event(data, at, result),
     }
 }
 
@@ -269,6 +281,44 @@ fn apply_openai_event(
         });
     }
     if let Some(text) = value["choices"][0]["text"]
+        .as_str()
+        .filter(|t| !t.is_empty())
+    {
+        result.chunks.push((at, text.to_owned()));
+    }
+    let usage = &value["usage"];
+    if let Some(n) = usage["prompt_tokens"].as_u64() {
+        result.prompt_tokens = Some(n as u32);
+    }
+    if let Some(n) = usage["completion_tokens"].as_u64() {
+        result.completion_tokens = Some(n as u32);
+    }
+    if let Some(n) = usage["prompt_tokens_details"]["cached_tokens"].as_u64() {
+        result.cached_tokens = Some(n as u32);
+    }
+    Ok(false)
+}
+
+/// Like `apply_openai_event`, but for the chat-completions SSE shape: text is in
+/// `choices[0].delta.content`, not `choices[0].text`. `usage` is the same either way.
+fn apply_openai_chat_event(
+    data: &str,
+    at: Duration,
+    result: &mut StreamResult,
+) -> Result<bool, StreamError> {
+    if data == "[DONE]" {
+        return Ok(true);
+    }
+    let Ok(value) = serde_json::from_str::<Value>(data) else {
+        return Ok(false);
+    };
+    if let Some(error) = value.get("error") {
+        return Err(StreamError::Server {
+            status: 500,
+            message: error["message"].as_str().unwrap_or("unknown").to_owned(),
+        });
+    }
+    if let Some(text) = value["choices"][0]["delta"]["content"]
         .as_str()
         .filter(|t| !t.is_empty())
     {
@@ -337,7 +387,7 @@ impl StreamParser {
     /// A parser for the protocol's stream format.
     pub fn new(protocol: Protocol) -> Self {
         match protocol {
-            Protocol::OpenAi => StreamParser::Sse(SseParser::default()),
+            Protocol::OpenAi | Protocol::MagnitudeChat => StreamParser::Sse(SseParser::default()),
             Protocol::OllamaGenerate => StreamParser::Lines(String::new()),
         }
     }
@@ -402,6 +452,15 @@ async fn count_from_usage(
                 "options": {"num_predict": 1, "temperature": 0},
             }),
             "/prompt_eval_count",
+        ),
+        Protocol::MagnitudeChat => (
+            json!({
+                "model": endpoint.model,
+                "messages": [{"role": "user", "content": text}],
+                "max_tokens": 1,
+                "temperature": 0,
+            }),
+            "/usage/prompt_tokens",
         ),
     };
     let response = client

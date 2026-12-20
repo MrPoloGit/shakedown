@@ -115,10 +115,30 @@ in a format llmfit could ingest, so results contribute back rather than living i
 
 ### Magnitude (`magnitudedev/magnitude`)
 Ships installers for macOS, Windows, and Linux. Runs models larger than available memory by
-caching hot weights/experts and streaming the rest from SSD. Of the SSD-streaming engines
+tiering a GGUF model's weights/experts across GPU VRAM, system RAM, and NVMe SSD (prefetching
+experts ahead of each token for sparse MoE models), via a self-updating background service
+(`magnitude serve`) and its own CLI, plus a desktop app. Of the SSD-streaming engines
 surveyed, this is the one `docs/PLAN.md` §4.7 calls out as "the likeliest adapter target" for
 phase 1/P1 SSD-streaming support, specifically because it's the only one with pinned,
-cross-platform installers rather than a build-from-source-only release.
+cross-platform installers rather than a build-from-source-only release. Apache-2.0, ~23k
+stars, very active (multiple releases a day).
+
+**Built as a connect-only engine** (`src/engines/magnitude.rs`), not installed/orchestrated by
+shakedown, despite genuinely shipping pinned SHA-256'd CLI tarballs for macOS arm64/x64 and
+Linux x64/arm64 (GitHub Releases, tag `@magnitudedev/cli@<version>`) that shakedown *could*
+install and verify the way it does llama.cpp/Ollama/MLX. The reason is the CLI/service shape,
+not the lack of a pinnable artifact: `magnitude serve` takes no `--model`/`--port`/`--context`
+flags, runs as a single-instance-per-account background service, self-updates unless pinned
+(`magnitude update pin`), and models are pulled/loaded/context-configured against that running
+service with separate CLI subcommands (`magnitude models pull/load/context`) that have no
+documented HTTP equivalent — shakedown's existing "launch a binary with flags, poll an HTTP
+health path" shape doesn't fit, and there's no Setup-style HTTP request shakedown could send
+instead. Its HTTP API (documented at docs.magnitude.dev/api/endpoints) is `GET /health`
+(service readiness, not "a model is loaded"), `GET /inference/v1/models`, and
+`POST /inference/v1/chat/completions` — no raw/completions endpoint, so unlike every other
+engine here the prompt is sent as a single chat message and goes through the model's chat
+template (new `Protocol::MagnitudeChat`, `src/load/stream.rs`). Not yet verified against a
+live instance — needs the user to run `magnitude serve` and load a model themselves first.
 
 ### Janas-LLM, ds4, mlx-flash
 Other SSD-streaming engines surveyed alongside Magnitude (`docs/PLAN.md` line 26/499). Not chosen
