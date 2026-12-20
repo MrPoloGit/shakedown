@@ -1,0 +1,93 @@
+# DeepSeek's own releases (deepseek-ai). GGUF conversions hosted by
+# mradermacher count as official here since the underlying model is
+# DeepSeek's own. Part of the split catalog — see ../catalog.yaml for the
+# suites built from these models.
+models:
+  # DeepSeek-V2-Lite-Chat: picked for Multi-head Latent Attention (MLA), a
+  # genuinely different KV-cache mechanism from everything else in this
+  # catalog. MLA caches one shared low-rank latent per token per layer
+  # (kv_lora_rank=512 + qk_rope_head_dim=64 = 576 elements), reconstructed
+  # into all 16 query heads' K/V at attention time — NOT per-head K and V
+  # tensors the way GQA/MHA models work. This catalog's KV-cache formula
+  # (`2 * layers * kv_heads * head_dim * 2 bytes`, in src/models/mod.rs) has
+  # no native MLA mode, so `kv_heads: 1, head_dim: 288` below is a deliberate
+  # fit to that formula, not a literal model dimension: plugging those in
+  # gives `2*1*288*2 = 1152` bytes/layer/token, which equals the real MLA
+  # cache size (576 elements x 2 bytes), confirmed from the model's own
+  # README ("DeepSeek-V2-Lite has 27 layers... employs MLA and has 16
+  # attention heads, where each head has a dimension of 128... KV
+  # compression dimension is 512... decoupled queries and key[s]... per-head
+  # dimension of 64... 15.7B total parameters, of which 2.4B are activated").
+  # All 27 layers do the same (MLA) attention — no sliding/local split, so
+  # `layers` is the real total, unlike the muse-glimmer/loyal-6gb entries.
+  # Standard llama.cpp "deepseek2" architecture support, merged years ago;
+  # no special build or patch needed.
+  - name: deepseek-v2-lite-chat
+    family: deepseek_v2
+    params_b: 15.7
+    active_params_b: 2.4
+    layers: 27
+    kv_heads: 1
+    head_dim: 288
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: mradermacher/DeepSeek-V2-Lite-Chat-GGUF
+        revision: 9ee9f1f8f39f673e1022e176d586aef4228f630d
+        file: DeepSeek-V2-Lite-Chat.Q4_K_M.gguf
+        size_bytes: 10364416768
+        sha256: 5d33e5f045c7a03351c319aafc8afdad94b69d07bb68f36dc9bb5af340b343a4
+      - format: gguf
+        quant: 8bit
+        repo: mradermacher/DeepSeek-V2-Lite-Chat-GGUF
+        revision: 9ee9f1f8f39f673e1022e176d586aef4228f630d
+        file: DeepSeek-V2-Lite-Chat.Q8_0.gguf
+        size_bytes: 16702518016
+        sha256: 78a1a180db56416782f71cd7e019ea3d7227cf11a918de9ca1d50f038caba0ec
+  # deepseek-moe-16b-chat: DeepSeek's first-generation MoE (the 2024
+  # "DeepSeekMoE" paper, predates MLA entirely) — picked deliberately for
+  # contrast with deepseek-v2-lite-chat above: same company, similar total
+  # size (16.4B vs 15.7B) and similar routed/shared-expert MoE shape
+  # (64 routed + 2 shared experts, 6 routed active per token, intermediate
+  # 1408 either way), but PLAIN multi-head attention (num_key_value_heads
+  # equals num_attention_heads in config.json — no GQA, no MLA compression),
+  # so `kv_heads: 16, head_dim: 128` (hidden_size 2048 / 16 heads) are real,
+  # literal model dimensions here, not a fitted approximation. This is a
+  # useful same-company baseline for how much MLA actually saves: this
+  # model's real per-token KV cache is `2*28*16*128*2 = 229376` bytes/layer
+  # set, vs deepseek-v2-lite-chat's `1152`x27 ~= 31104 bytes total — roughly
+  # 7x smaller despite a similar total parameter count.
+  # `active_params_b: 2.8` is computed (not vendor-stated), from config.json's
+  # own fields: attention (4*hidden_size^2 x 28 layers) + 1 dense SwiGLU FFN
+  # layer (3*hidden_size*intermediate_size) + 27 MoE layers' active SwiGLU
+  # experts (8 active experts/layer [2 shared + 6 routed] x 3*hidden_size*
+  # moe_intermediate_size) + untied embedding/lm_head (2*vocab_size*
+  # hidden_size) ~= 2.825B; shown rounded to 1 decimal since it's a derived
+  # estimate, not a vendor-stated figure. `params_b: 16.4` IS vendor-exact,
+  # from the repo's own safetensors metadata (16,375,728,128 params).
+  # All 28 layers are uniform full self-attention (max_position_embeddings
+  # is only 4096 — this is an old, short-context model; no RoPE scaling).
+  # Standard llama.cpp "deepseek" architecture support, merged years ago
+  # alongside deepseek2 above; no special build or patch needed.
+  - name: deepseek-moe-16b-chat
+    family: deepseek
+    params_b: 16.4
+    active_params_b: 2.8
+    layers: 28
+    kv_heads: 16
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: mradermacher/deepseek-moe-16b-chat-GGUF
+        revision: fe95deabbde0f6db85d171b87ece5da07f29855f
+        file: deepseek-moe-16b-chat.Q4_K_M.gguf
+        size_bytes: 10850182816
+        sha256: 3847fb7f4690f2c162f42d148476b00a849362eaaab8d826d9d3d4529354ccb5
+      - format: gguf
+        quant: 8bit
+        repo: mradermacher/deepseek-moe-16b-chat-GGUF
+        revision: fe95deabbde0f6db85d171b87ece5da07f29855f
+        file: deepseek-moe-16b-chat.Q8_0.gguf
+        size_bytes: 17413944992
+        sha256: 03cd052be57b92d2c1532870aed1e6dd8f5487d0ec2ca01cc993a88650fa0a3a

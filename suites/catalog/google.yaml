@@ -1,3 +1,136 @@
-# No Google models yet — placeholder so the split catalog has one file per
-# company. Add entries here the same way as suites/catalog/meta.yaml.
-models: []
+# Google's own releases (Gemma). Part of the split catalog — see
+# ../catalog.yaml for the suites built from these models.
+models:
+  # Google DeepMind's Gemma 4 E4B: a dense, edge/laptop-tier model using
+  # Per-Layer Embeddings (PLE) for parameter efficiency — "4.5B effective
+  # (8B with embeddings)" per the model card's own table. `params_b: 8.0` is
+  # the "with embeddings" figure (the actual on-disk weight count, what
+  # weight_size()/total_size() need); the smaller "4.5B effective" number is
+  # NOT put in `active_params_b`, since that field means MoE active-params-
+  # per-token elsewhere in this catalog (e.g. qwen4-35b-a3b) and this model's
+  # own config.json confirms `enable_moe_block: false` — it's dense, just
+  # parameter-efficient via embedding lookups, not sparse MoE routing.
+  #
+  # 42 decoder layers, [5x local sliding-window (512 tok), 1x full attention]
+  # repeating (confirmed via config.json's text_config.layer_types) — same
+  # "count only the full-attention layers" approximation as loyal-6gb/
+  # muse-glimmer-30b elsewhere in this catalog: `layers: 7` is 42 / 6, not 42.
+  # Full-attention layers use a separate `global_head_dim` (512) from local
+  # layers' own `head_dim` (256); `num_global_key_value_heads` is null in
+  # this model's config, falling back to the plain `num_key_value_heads` (2)
+  # — confirmed this null-fallback directly in the HF config, not assumed.
+  #
+  # Architecture `gemma4` is already registered in llama.cpp at this
+  # catalog's pinned release (b13171) — confirmed by diffing
+  # src/llama-arch.cpp at that exact tag, not just current master. Also
+  # multimodal (image/audio via dedicated encoders) — mmproj (991MB) and the
+  # audio encoder are deliberately not pinned, text-only benchmarking as
+  # elsewhere in this catalog. Unlike Magnitude's Inkling-2-Mini, this
+  # model's reasoning mode defaults OFF (README: "To enable reasoning, set
+  # enable_thinking=True"), so no equivalent caveat about burning a short
+  # generation budget on hidden reasoning tokens.
+  - name: gemma-4-e4b
+    family: gemma4
+    params_b: 8.0
+    layers: 7
+    kv_heads: 2
+    head_dim: 512
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: google/gemma-4-E4B-it-qat-q4_0-gguf
+        revision: 4b4a2c1d584be7264f87aac328a1bc739ce81b6c
+        file: gemma-4-E4B_q4_0-it.gguf
+        size_bytes: 5154941280
+        sha256: 676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee
+  # Google DeepMind's Gemma 4 12B "Unified": encoder-free multimodal — raw
+  # image/audio patches project straight into the decoder's embedding space
+  # via lightweight linear layers instead of dedicated encoders (the
+  # "Unified" in the name). Dense, 11.95B params per the model card (no PLE
+  # effective/total split here, unlike E4B above). HF/transformers labels
+  # this `Gemma4UnifiedForConditionalGeneration`/model_type
+  # `gemma4_unified`, but the actual GGUF's `general.architecture` key is
+  # plain `gemma4` (confirmed directly from this file's header bytes) — the
+  # encoder-free distinction only affects how images/audio get embedded, not
+  # the text decoder llama.cpp loads, so it needs no special handling beyond
+  # what gemma-4-e4b above needs.
+  #
+  # 48 decoder layers, same [5x local, 1x full] pattern as gemma-4-e4b:
+  # `layers: 8` is the 8 full-attention layers (48 / 6). `num_global_key_
+  # value_heads: 1`, `global_head_dim: 512` (both explicit in this model's
+  # config, not a fallback this time).
+  - name: gemma-4-12b
+    family: gemma4
+    params_b: 11.95
+    layers: 8
+    kv_heads: 1
+    head_dim: 512
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: google/gemma-4-12B-it-qat-q4_0-gguf
+        revision: 29d097773436b69ff9feafd636ab4cf873786537
+        file: gemma-4-12b-it-qat-q4_0.gguf
+        size_bytes: 6975879296
+        sha256: 93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b
+  # Google DeepMind's Gemma 4 26B A4B: the family's Mixture-of-Experts
+  # variant (128 experts, 8 active + 1 shared per the model card), 25.2B
+  # total / 3.8B active params — genuinely MoE (config.json confirms
+  # `enable_moe_block: true`), unlike gemma-4-e4b's PLE-based efficiency
+  # above, so `active_params_b` is the right field here.
+  #
+  # 30 decoder layers, same [5x local, 1x full] pattern: `layers: 5` is the
+  # 5 full-attention layers (30 / 6). `num_global_key_value_heads: 2`,
+  # `global_head_dim: 512`, both explicit in config.
+  #
+  # CAUTION, partially unverified: this GGUF's header embeds
+  # `gemma4.expert_count`/`gemma4.expert_used_count` under the SAME
+  # `general.architecture: gemma4` namespace as the dense variants above
+  # (confirmed directly from the file's header bytes) rather than under a
+  # separate MoE architecture string — i.e. llama.cpp's single `gemma4`
+  # handler is expected to branch into an MoE forward pass purely from these
+  # GGUF metadata keys. The `gemma4` string itself is confirmed present in
+  # the pinned b13171 release's src/llama-arch.cpp, but whether that
+  # specific build's `gemma4` handler already includes the MoE-branch code
+  # (as opposed to a later llama.cpp commit adding MoE support under the
+  # same pre-existing arch string) was NOT independently verified — this is
+  # the one real open question in this batch; a real-hardware run is the
+  # actual proof, same as every "first run" in this catalog.
+  - name: gemma-4-26b-a4b
+    family: gemma4
+    params_b: 25.2
+    active_params_b: 3.8
+    layers: 5
+    kv_heads: 2
+    head_dim: 512
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: google/gemma-4-26B-A4B-it-qat-q4_0-gguf
+        revision: d1c082be9cf3c8a514acf63b8761f4b41935842e
+        file: gemma-4-26B_q4_0-it.gguf
+        size_bytes: 14439363584
+        sha256: 3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d
+  # Google DeepMind's Gemma 4 31B: the family's dense flagship, 30.7B
+  # params. Unlike qwen4-35b-a3b's larger quants elsewhere in this catalog,
+  # this is NOT a deliberate "won't fit" reference entry — Google's own QAT
+  # Q4_0 GGUF is ~17.6GB, comfortably inside this Mac mini's ~26.8GB GPU
+  # memory limit, so it's a real, usable flagship-tier run.
+  #
+  # 60 decoder layers, same [5x local, 1x full] pattern: `layers: 10` is the
+  # 10 full-attention layers (60 / 6). `num_global_key_value_heads: 4`,
+  # `global_head_dim: 512`, both explicit in config.
+  - name: gemma-4-31b
+    family: gemma4
+    params_b: 30.7
+    layers: 10
+    kv_heads: 4
+    head_dim: 512
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: google/gemma-4-31B-it-qat-q4_0-gguf
+        revision: 59dde24573e7e61570dba08b18a2e1fe246955ed
+        file: gemma-4-31B_q4_0-it.gguf
+        size_bytes: 17651001568
+        sha256: 179cfb99212709597eae5929112cfca677e1bbf566178b479ae1da0c4772874b

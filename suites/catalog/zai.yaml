@@ -1,0 +1,136 @@
+# Zhipu AI / Z.ai's own releases (zai-org, formerly THUDM). GGUF conversions
+# hosted by bartowski count as official here since the underlying model is
+# zai-org's own. Part of the split catalog — see ../catalog.yaml for the
+# suites built from these models.
+models:
+  # Zhipu AI / Z.ai's classic dense ChatGLM-architecture model (THUDM's
+  # original org, now zai-org). Uniform full attention (no layer_types
+  # mixing, unlike the other entries below), confirmed via config.json: 40
+  # layers, 32 query heads, multi_query_group_num=2 (kv_heads),
+  # kv_channels=128 (head_dim). Exact param count from the repo's own
+  # safetensors index (9,399,951,392), not the rounded "9B" name. GGUF via
+  # bartowski (reputable converter, same convention as unsloth/mlx-community
+  # elsewhere in this catalog); its own header declares `general.architecture
+  # = chatglm`, which llama.cpp has registered (`LLM_ARCH_CHATGLM`) for a
+  # long time — no special build needed.
+  - name: glm-4-9b-chat
+    family: chatglm
+    params_b: 9.4
+    layers: 40
+    kv_heads: 2
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: bartowski/glm-4-9b-chat-GGUF
+        revision: 74a33eafa149550a60bff0fdafcdd34caa6df9f0
+        file: glm-4-9b-chat-Q4_K_M.gguf
+        size_bytes: 6250926848
+        sha256: aa6cb8f5ef0a70399bdbf92eef566c26c6017ee0b131a424b65b5c757f1c81a2
+      - format: gguf
+        quant: 8bit
+        repo: bartowski/glm-4-9b-chat-GGUF
+        revision: 74a33eafa149550a60bff0fdafcdd34caa6df9f0
+        file: glm-4-9b-chat-Q6_K.gguf
+        size_bytes: 8262030080
+        sha256: af88648f905d9f4469dfe8424132e07240fbaa62b5a4b1e430d2d338635b60be
+      - format: gguf
+        quant: 16bit
+        repo: bartowski/glm-4-9b-chat-GGUF
+        revision: 74a33eafa149550a60bff0fdafcdd34caa6df9f0
+        file: glm-4-9b-chat-Q8_0.gguf
+        size_bytes: 9994998528
+        sha256: b547cede71da5e88701a4a9a4fd0ec9bbb879b93ea00f29a6e9ede2ad8fe21e9
+  # zai-org's own small "edge" dense model — genuinely official here in the
+  # strongest sense: zai-org hosts the GGUF themselves (no third-party
+  # converter at all). Architecture confirmed two independent ways: the
+  # sibling full-precision repo's config.json (GlmForCausalLM, 40 layers, 24
+  # heads, 6 kv_heads, head_dim 128) and a direct read of this GGUF's own
+  # header (`general.architecture = chatglm`, `chatglm.block_count = 40`,
+  # `chatglm.attention.head_count_kv = 6`, `chatglm.rope.dimension_count =
+  # 128`) — both agree exactly. Same `chatglm` llama.cpp arch as glm-4-9b-chat
+  # above, long since merged.
+  - name: glm-edge-4b-chat
+    family: chatglm
+    params_b: 4.33
+    layers: 40
+    kv_heads: 6
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: zai-org/glm-edge-4b-chat-gguf
+        revision: e168d9e95cf9af8bfbe54e04df7123516a51415d
+        file: ggml-model-Q4_K_M.gguf
+        size_bytes: 2627488704
+        sha256: 8868cf22ae605bb294e40bfcb8924d94368e8c9f8741c4aedf21ecece7b1bdb1
+      - format: gguf
+        quant: 8bit
+        repo: zai-org/glm-edge-4b-chat-gguf
+        revision: e168d9e95cf9af8bfbe54e04df7123516a51415d
+        file: ggml-model-Q6_K.gguf
+        size_bytes: 3554369472
+        sha256: d8e83d4f9b6c6c89214d5c1dd17355d44be99173c15efa846d31ce01d1bda1f3
+      - format: gguf
+        quant: 16bit
+        repo: zai-org/glm-edge-4b-chat-gguf
+        revision: e168d9e95cf9af8bfbe54e04df7123516a51415d
+        file: glm-edge-4B-chat-F16.gguf
+        size_bytes: 8659744704
+        sha256: 2e0b8729f9bc1d226d9c00a4da2874e8e347d42d876644c449df9da3e82a4ab7
+  # Z.ai's current flagship: a 320B-total/18B-active MoE, GLM's first hybrid
+  # linear-attention/sparse-attention architecture (confirmed via config.json
+  # `text_config.layer_types`: 45 layers total, pattern [linear, linear,
+  # linear, deepseek_sparse_attention] repeating — 11 sparse/full-attention
+  # layers, 34 constant-state linear-attention layers). `layers: 11` below
+  # counts only the 11 deepseek_sparse_attention layers, same "only the
+  # growing-KV-cache layers count" convention as muse-glimmer-30b/loyal-6gb
+  # elsewhere in this catalog.
+  #
+  # This model uses DeepSeek-style Multi-head Latent Attention (MLA), not
+  # plain GQA: config.json reports num_key_value_heads=64 and
+  # qk_head_dim/v_head_dim=256, but MLA actually caches one shared
+  # kv_lora_rank=512-wide compressed latent per token per layer, not 64
+  # separate per-head KV vectors — using the raw head-count/head-dim fields
+  # here would overestimate the real KV-cache footprint by roughly two
+  # orders of magnitude. `kv_heads: 1, head_dim: 512` below approximates the
+  # compressed latent instead; treat this model's KV-cache estimate as
+  # rougher than most entries here, same caveat style as inkling-2-mini.
+  #
+  # Oversized by design, like gpt-oss-120b/qwen4-35b-a3b's Q8_0 source
+  # elsewhere in this catalog: even the smallest published GGUF quant
+  # (unsloth's dynamic UD-IQ1_S, ~93GB) is far past this Mac mini's 32GB —
+  # expect it to be predicted won't-fit and skipped before download, kept as
+  # a deliberate oversized reference point.
+  #
+  # CAUTION, genuinely unverified: unsloth's own GGUF README says to use
+  # ggml-org/llama.cpp PR #27754 to run this — could not confirm that PR is
+  # merged. llama.cpp's current arch table (`src/llama-arch.cpp` on
+  # `master`) does list `LLM_ARCH_GLM5_NEXT` ("glm5-next"), so SOME support
+  # exists upstream, but whether the pinned release in this catalog's
+  # `engines/releases.yaml` predates or postdates that merge is unchecked —
+  # confirm before trusting a run's numbers, the way loyal-6gb and
+  # muse-glimmer-1-5-30b elsewhere already flag similar unmerged/uncertain
+  # build requirements.
+  - name: glm-5-3-flash
+    family: glm5_next
+    params_b: 320.0
+    active_params_b: 18.0
+    layers: 11
+    kv_heads: 1
+    head_dim: 512
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: unsloth/GLM-5.3-Flash-GGUF
+        revision: a38483c8cd5df544f53d70fb281afe97369d5ab6
+        file: UD-IQ1_S/GLM-5.3-Flash-UD-IQ1_S-00001-of-00003.gguf
+        size_bytes: 9429984
+        sha256: 909a8a2dedb493c5a694facfd1e0e9a3309ac66fbb9d270c024ff5d12e0d565f
+        extra_files:
+          - file: UD-IQ1_S/GLM-5.3-Flash-UD-IQ1_S-00002-of-00003.gguf
+            size_bytes: 49621122496
+            sha256: b99c4dd929601884ff95d9ddeb581a5ef93fd281c37c162e48b2981bf23c0830
+          - file: UD-IQ1_S/GLM-5.3-Flash-UD-IQ1_S-00003-of-00003.gguf
+            size_bytes: 43456692608
+            sha256: 9bb0ff754968d588793d795c715cc2a7d5292280ff9d0df46b7e1edd57da34a1

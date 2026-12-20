@@ -1,0 +1,211 @@
+# Poolside's own releases (the Laguna family). Part of the split catalog —
+# see ../catalog.yaml for the suites built from these models.
+models:
+  # Poolside's Laguna XS 2.1: a 33B-total/3B-active MoE (256 routed experts +
+  # 1 shared, top-8), designed for local agentic coding. Hybrid attention: 40
+  # layers in a fixed 1:3 global:sliding-window pattern (10 global, 30 SWA,
+  # window 512) — confirmed directly from config.json's `layer_types`. Same
+  # "count only the full/global-attention layers" convention as the
+  # muse-glimmer/loyal-6gb entries elsewhere in this catalog: `layers: 10` is
+  # the 10 global layers only; the 30 SWA layers keep a constant 512-token
+  # window that doesn't grow with context, so they're excluded from the
+  # KV-cache-growth estimate. `num_attention_heads` is actually per-layer-type
+  # (48 on global layers, 64 on SWA layers per config.json's
+  # `num_attention_heads_per_layer`), but `num_key_value_heads: 8` and
+  # `head_dim: 128` are uniform across both layer types, so the KV-cache
+  # formula still applies cleanly.
+  #
+  # CAUTION — real, currently-unresolved correctness bug on this exact class
+  # of hardware: ggml-org/llama.cpp#30896 reports that on Metal (Apple
+  # Silicon), Laguna-XS-2.1-Q4_K_M generates only a repeating `<assistant>`
+  # token once the prompt ubatch reaches 32+ tokens (an F16 overflow in the
+  # MoE down-proj kernel at that batch-size threshold); `-ub 31`,
+  # `--cpu-moe`, or CPU-only avoid it. The issue was closed 2026-12-04 as
+  # stale, NOT as fixed, and this catalog's pinned llama.cpp build (b13171,
+  # 2026-12-11) is newer than the "still broken as of 2026-10-20"
+  # confirmation, so it should be assumed still present until proven
+  # otherwise on real hardware. Don't run this model's GGUF source without
+  # passing one of those workarounds.
+  #
+  # Architecture support itself is upstream (ggml-org/llama.cpp#25165, merged
+  # 2026-07-22, plus Laguna-S-2.1-specific refinements in #26233/#26232
+  # /#30331/#31147) — it's specifically this Metal batch-size bug that's
+  # open, not a missing-architecture problem.
+  - name: laguna-xs-2.1
+    family: laguna
+    params_b: 33.0
+    active_params_b: 3.0
+    layers: 10
+    kv_heads: 8
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: poolside/Laguna-XS-2.1-GGUF
+        revision: 1a37c0a5fb8c7a18e6106decb6be6327d1b63fa6
+        file: Laguna-XS-2.1-Q4_K_M.gguf
+        size_bytes: 20274300032
+        sha256: 1ac7079101fca5a6df8c5a7523a3c30ea7d1c0e4b1258090e7d6d4039287f6cb
+      - format: gguf
+        quant: 16bit
+        repo: poolside/Laguna-XS-2.1-GGUF
+        revision: 1a37c0a5fb8c7a18e6106decb6be6327d1b63fa6
+        file: Laguna-XS-2.1-BF16.gguf
+        size_bytes: 66930226304
+        sha256: d1d99abe30c37749ec1b1ae2681cec74caa550ac6243d2ea70b61b1ff9d187ca
+      - format: mlx
+        quant: 4bit
+        repo: poolside/Laguna-XS-2.1-NVFP4-mlx
+        revision: 841778bda563a36104dd521e37d99218e46f4f25
+        file: model-00001-of-00005.safetensors
+        size_bytes: 5363064795
+        sha256: 5072099885cf248ee097c3b2cf508846cf6245c713cb722d8e7a24f83407ee64
+        extra_files:
+          - file: model-00002-of-00005.safetensors
+            size_bytes: 5300089049
+            sha256: 52ddbf2d53c3587ec1d56a8c61a5ec7961df7dbef7d5db1347f9a60b4532a3d3
+          - file: model-00003-of-00005.safetensors
+            size_bytes: 5282064434
+            sha256: 4c1239b3a246f2f5fb7312d8cb3afac0a63a1d17c7eaec06738df0a3fc118cdb
+          - file: model-00004-of-00005.safetensors
+            size_bytes: 5205257850
+            sha256: fdf825800be5ce39c414778d785ea8c3282d58b54550b5f8f99fc5a0177b928f
+          - file: model-00005-of-00005.safetensors
+            size_bytes: 411041918
+            sha256: b9a2482014602e31bbd167389340f1932caf1e0d979f87bf35d93bfc748e2ffe
+          - file: model.safetensors.index.json
+            size_bytes: 83634
+            sha256: dd32fc37f3d8638b6a375c1be38fafb4cd4a8f1c4cbdcf70bd0a117fda4eb13d
+          - file: config.json
+            size_bytes: 5123
+            sha256: ef1eaf6709b38ab58b47480fdf8b2732163b34427d4a0ec334f77af27e1ce3b9
+          - file: tokenizer.json
+            size_bytes: 7287678
+            sha256: ff04405d2d1e1b6c77a8be25f0fce9371003a558b055c23248d9e8ca1d956d92
+          - file: tokenizer_config.json
+            size_bytes: 460
+            sha256: fb4815e0e871cd4cb1cffa77722ce798df97db11da0481489b8da4d76142596e
+          - file: chat_template.jinja
+            size_bytes: 3874
+            sha256: 2d3c724b3c2e9eb71fe9ccc5423ff268a370a8bfa89e9238b6de14fe000825c8
+  # Poolside's Laguna S 2.1: a 118B-total/8B-active MoE, same family/recipe as
+  # laguna-xs-2.1 above (one shared + 256 routed experts, token-choice
+  # router, GQA, interleaved full/sliding attention), scaled up, with a
+  # 1M-token native context. 48 layers in a fixed 1:3 pattern (12 global, 36
+  # sliding, window 512) — confirmed from config.json's `layer_types`; same
+  # "full-attention layers only" convention as laguna-xs-2.1 above: `layers:
+  # 12`. kv_heads: 8, head_dim: 128, uniform across both layer types.
+  #
+  # Deliberately oversized, same reasoning as other entries in this catalog
+  # kept as over-capacity reference points (e.g. qwen4-35b-a3b's 8bit/16bit
+  # sources, qwen3-32b's Q8_0): every GGUF/MLX source below is far beyond
+  # this Mac mini's 32GB (smallest GGUF quant alone is 96GB; smallest MLX is
+  # ~71.9GB total across 14 shards) — expect every one to be predicted
+  # won't-fit and skipped before download unless run on much larger
+  # hardware. Kept anyway as a deliberate large-model data point, not a
+  # mistake.
+  #
+  # Same Metal correctness caveat as laguna-xs-2.1 above likely applies
+  # (shared architecture family, same MoE-down-proj code path per
+  # ggml-org/llama.cpp#30896) — unverified specifically for this size/quant,
+  # but don't assume it's exempt just because the filed report named
+  # XS-2.1. llama.cpp has Laguna-S-2.1-specific support merged separately
+  # (ggml-org/llama.cpp#26233, #26232), on top of the shared base
+  # architecture from #25165. Also note ggml-org/llama.cpp#27899 ("NaN
+  # logits on CUDA for specific k-quant mixes of a Laguna 118B MoE model;
+  # CPU clean") is almost certainly about this exact model — CUDA-specific,
+  # so likely irrelevant to Metal, but flagging since it's the same model.
+  - name: laguna-s-2.1
+    family: laguna
+    params_b: 118.0
+    active_params_b: 8.0
+    layers: 12
+    kv_heads: 8
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: poolside/Laguna-S-2.1-GGUF
+        revision: 19036076775e9ba6758595f78af99cb976ef8ff0
+        file: laguna-s-2.1-Q4_K_M.gguf
+        size_bytes: 96031829760
+        sha256: a8b55c75714ea73fd90ec85de5defdc0b8d88ca0ad2108343cdd8fc22f7583e4
+      - format: gguf
+        quant: 8bit
+        repo: poolside/Laguna-S-2.1-GGUF
+        revision: 19036076775e9ba6758595f78af99cb976ef8ff0
+        file: laguna-s-2.1-Q8_0.gguf
+        size_bytes: 128750823168
+        sha256: d946b221d69f2c5f87a986952bcd3cfb75831e5a6a2184e626e361663e1bfe2b
+      - format: gguf
+        quant: 16bit
+        repo: poolside/Laguna-S-2.1-GGUF
+        revision: 19036076775e9ba6758595f78af99cb976ef8ff0
+        file: laguna-s-2.1-F16.gguf
+        size_bytes: 235202258240
+        sha256: 2036c9dcf70f59738d480d1da2a2a59c0a3a3c5bd4ab8c43a61d77fba031e1f8
+      - format: mlx
+        quant: 4bit
+        repo: poolside/Laguna-S-2.1-NVFP4-mlx
+        revision: e6a961c3bbebfffd8fa5b42f243e375504f41edd
+        file: model-00001-of-00014.safetensors
+        size_bytes: 4976640659
+        sha256: 7dc19995851e1570e9cacd0a11337dce77d412ead5c032d3a4103f19b8bdddd5
+        extra_files:
+          - file: model-00002-of-00014.safetensors
+            size_bytes: 5078891370
+            sha256: 141cd33c65d603fd1be8fe83a7b7a4a2d0d05142df14c0f4fba5eadee9f842be
+          - file: model-00003-of-00014.safetensors
+            size_bytes: 5334810535
+            sha256: 45c2f90cd07334c8674c51be26f6a59021548a7f49a264a8b6ac4640c3a936bc
+          - file: model-00004-of-00014.safetensors
+            size_bytes: 5129223217
+            sha256: 64b9f0f2aa84342624e877f3108d760103fc630d9c284d00383f3bb074e46afb
+          - file: model-00005-of-00014.safetensors
+            size_bytes: 5334810596
+            sha256: a0ad6cf36513e97138428f765a8e465356b218a16e4b2bd9cd70b774d5c532e3
+          - file: model-00006-of-00014.safetensors
+            size_bytes: 5129223245
+            sha256: 021af7d9e8df48c782ffc4f9045d5475d7bf3e577c49beeff50b9f484c0d77d8
+          - file: model-00007-of-00014.safetensors
+            size_bytes: 5334810584
+            sha256: 509240ea3b38d8c1b3129d775c2205a17df2ce539e33773fe558d2462e6df871
+          - file: model-00008-of-00014.safetensors
+            size_bytes: 5129223225
+            sha256: 7d2570d899b2e2aa0d637cb926709502a1c83a5f98852bc3df5147e31308987d
+          - file: model-00009-of-00014.safetensors
+            size_bytes: 4970053476
+            sha256: 9d8186f3b4f786c7194db41438ec812a71ba7b36a5afabe175c9fc9d74b0f2c2
+          - file: model-00010-of-00014.safetensors
+            size_bytes: 5334810586
+            sha256: ed1b9edc0d91fb2f5cf37d5c75e3b9ff0610f56553436dd4f61e3563afc8eed2
+          - file: model-00011-of-00014.safetensors
+            size_bytes: 5129223251
+            sha256: 4d5f6c9b6eb4f7254d24df118e1a527be755e9a57628ac607df89f336511a344
+          - file: model-00012-of-00014.safetensors
+            size_bytes: 5334810586
+            sha256: f07e11bee3554306e0227c91bdcb968301fe0f169ea27a983badde4914e4f19c
+          - file: model-00013-of-00014.safetensors
+            size_bytes: 5129223225
+            sha256: d8665eae915abb7edb28f02f15300906c103e575152e6dc7c564962930075769
+          - file: model-00014-of-00014.safetensors
+            size_bytes: 4552805365
+            sha256: a1ae35c8869f2d0055aec5f4179689f3d3a545277caa9ee47cad12c45a27e153
+          - file: model.safetensors.index.json
+            size_bytes: 86858
+            sha256: 9b29e32565adc50d5e085310ae53cad858856caa575e48e743de19e211841f79
+          - file: config.json
+            size_bytes: 5809
+            sha256: f6618649f93599aa9598c861705d3c36b6cba7bb7036664c8bc62d14da8422e4
+          - file: tokenizer.json
+            size_bytes: 7287677
+            sha256: 64e85e1b65d03ae1548e1b8c899148561865f05f975373eefeb36aa7e4359e33
+          - file: tokenizer_config.json
+            size_bytes: 460
+            sha256: fb4815e0e871cd4cb1cffa77722ce798df97db11da0481489b8da4d76142596e
+          - file: generation_config.json
+            size_bytes: 485
+            sha256: 74ad707ac50194041d3aab201d14b46dd9eb64a0e161f1d484c2a8ebd8bdcb24
+          - file: chat_template.jinja
+            size_bytes: 3961
+            sha256: 444819b8ad4612870827ac05b9147fe9e3344d3850cae8c2790898fc514099ff

@@ -1,0 +1,194 @@
+# Liquid AI's own releases (Liquid Foundation Models). Part of the split
+# catalog — see ../catalog.yaml for the suites built from these models.
+models:
+  # Liquid AI's LFM2.5-2.6B: current-generation dense hybrid model (supersedes
+  # the now-deprecated LFM2-2.6B, which this repo's own model card marks via
+  # `new_version:`). Confirmed via config.json: 30 total decoder layers, but
+  # only 8 are full attention (`layer_types`: 8x "full_attention", 22x
+  # "conv" — short-convolution blocks with a constant-size state, no growing
+  # KV cache). `layers: 8` below counts only the full-attention layers, same
+  # convention as muse-glimmer-30b/loyal-6gb elsewhere in this catalog for
+  # their non-uniform-attention layers. head_dim = hidden_size(2048) /
+  # num_attention_heads(32) = 64; kv_heads = num_key_value_heads = 8.
+  # params_b is the model card's own "Total parameters: 2.69B". No build
+  # caveat found — LFM2 architecture support has been in llama.cpp since
+  # before this catalog's pinned release.
+  - name: lfm2-5-2-6b
+    family: lfm2
+    params_b: 2.69
+    layers: 8
+    kv_heads: 8
+    head_dim: 64
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: LiquidAI/LFM2.5-2.6B-GGUF
+        revision: e7caca5d835a3901a8e0d63e94009429bafafdfc
+        file: LFM2.5-2.6B-Q4_K_M.gguf
+        size_bytes: 1674455040
+        sha256: 02a8b7e17487d326e46d68ce0ba24211e1b80a14c4cd0597fa73c1cd697f52ed
+      - format: gguf
+        quant: 8bit
+        repo: LiquidAI/LFM2.5-2.6B-GGUF
+        revision: e7caca5d835a3901a8e0d63e94009429bafafdfc
+        file: LFM2.5-2.6B-Q8_0.gguf
+        size_bytes: 2874779648
+        sha256: 1e22128dfa128bdfb684da167e74e072d0a056baa7d06d9f280291e2839b0fc9
+      - format: gguf
+        quant: 16bit
+        repo: LiquidAI/LFM2.5-2.6B-GGUF
+        revision: e7caca5d835a3901a8e0d63e94009429bafafdfc
+        file: LFM2.5-2.6B-F16.gguf
+        size_bytes: 5403158528
+        sha256: e041c231351185eb390f9c417d3bfd1815869a50a8589f3f86e5b9add3c529f1
+  # Liquid AI's LFM3-1.7B: the newest architecture generation ("tri-hybrid":
+  # short convolution + sliding-window + full attention), confirmed via
+  # config.json's `layer_types` (24 layers: 13 conv, 5 sliding_attention
+  # [256-token bounded window, confirmed `sliding_window: 256` — doesn't grow
+  # with context, same reasoning as muse-glimmer's local layers], 6
+  # full_attention). `layers: 6` below counts only the full-attention
+  # layers. head_dim is explicit in config.json (128); kv_heads =
+  # num_key_value_heads = 4. params_b 1.73 is the model card's own figure.
+  #
+  # CAUTION, build requirement confirmed via the GGUF repo's own README: needs
+  # llama.cpp b11960+ ("Supported in llama.cpp b11960 and newer") — comfortably
+  # covered by this catalog's pinned release. A separate NVFP4 quant variant
+  # in the same repo additionally needs b12088+ for correct output on older
+  # builds; not relevant here since the plain K-quant files below aren't that
+  # variant, and NVFP4 isn't pinned.
+  - name: lfm3-1-7b
+    family: lfm3
+    params_b: 1.73
+    layers: 6
+    kv_heads: 4
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: LiquidAI/LFM3-1.7B-GGUF
+        revision: cd0c74c575b5c416f3011b5b4c298077f26ca8c2
+        file: LFM3-1.7B-Q4_K_M.gguf
+        size_bytes: 1099627808
+        sha256: 3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4
+      - format: gguf
+        quant: 8bit
+        repo: LiquidAI/LFM3-1.7B-GGUF
+        revision: cd0c74c575b5c416f3011b5b4c298077f26ca8c2
+        file: LFM3-1.7B-Q8_0.gguf
+        size_bytes: 1846238496
+        sha256: 8f6b24182258205e9e01e21f1f24a1f208c1e8115578825d202ce39976af20b6
+      - format: gguf
+        quant: 16bit
+        repo: LiquidAI/LFM3-1.7B-GGUF
+        revision: cd0c74c575b5c416f3011b5b4c298077f26ca8c2
+        file: LFM3-1.7B-F16.gguf
+        size_bytes: 3466626336
+        sha256: b7ab8b69a85e4dfbf62cdfd0e02d7d051ed09f2c5b84c701771dddb073b85970
+  # Liquid AI's LFM2.5-8B-A1B: a sparse MoE on the LFM2.5 architecture
+  # (`model_type: lfm2_moe`, 32 experts, top-4 routing), for variety against
+  # the two dense picks above. config.json's `layer_types` (24 layers: 18
+  # conv, 6 full_attention) confirms the model card's own breakdown ("24
+  # layers: 18 double-gated conv + 6 GQA"). `layers: 6` below counts only the
+  # full-attention layers, same convention as above. head_dim = hidden_size
+  # (2048) / num_attention_heads(32) = 64; kv_heads = 8. params_b/
+  # active_params_b are the model card's own "Total parameters: 8.3B" /
+  # "Active parameters: 1.5B". The README explicitly advertises "day-one
+  # support for llama.cpp, MLX, vLLM, and SGLang" — no build-version caveat
+  # found for this one.
+  - name: lfm2-5-8b-a1b
+    family: lfm2moe
+    params_b: 8.3
+    active_params_b: 1.5
+    layers: 6
+    kv_heads: 8
+    head_dim: 64
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: LiquidAI/LFM2.5-8B-A1B-GGUF
+        revision: 49c14831707011e64d70b2ebd8462ba08d608434
+        file: LFM2.5-8B-A1B-Q4_K_M.gguf
+        size_bytes: 5155564768
+        sha256: 4923ec14f06b968b74d663e5949867d2d9c3bf13a20b8be1a9f9af39989b2bb0
+      - format: gguf
+        quant: 8bit
+        repo: LiquidAI/LFM2.5-8B-A1B-GGUF
+        revision: 49c14831707011e64d70b2ebd8462ba08d608434
+        file: LFM2.5-8B-A1B-Q8_0.gguf
+        size_bytes: 9010195680
+        sha256: 33ab3b8ce6a964fb8ebac89360c9b3cf72c4fa418d5e4c0a94d46883124d5c02
+      - format: gguf
+        quant: 16bit
+        repo: LiquidAI/LFM2.5-8B-A1B-GGUF
+        revision: 49c14831707011e64d70b2ebd8462ba08d608434
+        file: LFM2.5-8B-A1B-F16.gguf
+        size_bytes: 16947260640
+        sha256: c6eb857414327e26d32654d996838d305cb57c01c06def0894bde244f7baa159
+      - format: mlx
+        quant: 4bit
+        repo: mlx-community/LFM2.5-8B-A1B-MLX-4bit
+        revision: 146590a491db88581884033023f51f6b49a27b89
+        file: model.safetensors
+        size_bytes: 4764265165
+        sha256: 01b990b43f3589fcf77e00cc6fe0a7d7d0b0056f28642d1c9f546cb09c03788e
+        extra_files:
+          - file: model.safetensors.index.json
+            size_bytes: 43344
+            sha256: f0ec30bf9efc38eae82000c2427a0849ce9f85f1d1f1effa4c8469288cf6bfe0
+          - file: config.json
+            size_bytes: 6405
+            sha256: ecbacb0de5bd94d0dce12413e15f7719cc865145cefb2fea46ade43e4b55b8ed
+          - file: generation_config.json
+            size_bytes: 230
+            sha256: 8b9c36bf5e4c8a8254ec8292914834faa69b295a1e98e0fd93e3025a466730a6
+          - file: tokenizer_config.json
+            size_bytes: 315
+            sha256: b53c3caceb7fa0de424e1aa67b3cc5008cd2f8b8d2426a8fa221ef3cf1a949d5
+          - file: chat_template.jinja
+            size_bytes: 4674
+            sha256: f434e8c96e6c0a63a022a3ad0a299bb94e58aa90e3c9ebe65034f8e8c6188aa9
+  # Liquid AI's LFM2.5-24B-A2B: same lfm2_moe architecture as
+  # lfm2-5-8b-a1b above, much larger — "the largest and final model in the
+  # LFM2.5 family" per its own README, a legitimate distinct size point on
+  # the same architecture (same precedent as gpt-oss-20b/120b elsewhere in
+  # this catalog). config.json's `layer_types` (40 layers: 30 conv, 10
+  # full_attention) matches the model card's own "40 layers: 30 double-gated
+  # short convolution blocks + 10 GQA". `layers: 10` below counts only the
+  # full-attention layers. head_dim = hidden_size(2048) /
+  # num_attention_heads(32) = 64; kv_heads = 8. params_b/active_params_b are
+  # the model card's own "Total parameters: 24.0B" / "Active parameters:
+  # 2.45B". The Q8_0 (~25.5GB) and F16 (~48GB) sources below are kept
+  # deliberately as over-capacity data points on this Mac mini's ~26.8GB GPU
+  # limit — same reasoning as the oversized qwen4-35b-a3b sources elsewhere —
+  # expect Q8_0 to be borderline and F16 to be predicted won't-fit and
+  # skipped before download. No build-version caveat found in this repo's
+  # README.
+  - name: lfm2-5-24b-a2b
+    family: lfm2moe
+    params_b: 24.0
+    active_params_b: 2.45
+    layers: 10
+    kv_heads: 8
+    head_dim: 64
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: LiquidAI/LFM2.5-24B-A2B-GGUF
+        revision: d790f111166905bfb36a81e12a403701ac23a1ca
+        file: LFM2.5-24B-A2B-Q4_K_M.gguf
+        size_bytes: 14526258464
+        sha256: d3334405b96228eb9908cdebb5c6194908f2da64282bda852afc3a3910c64e7d
+      - format: gguf
+        quant: 8bit
+        repo: LiquidAI/LFM2.5-24B-A2B-GGUF
+        revision: d790f111166905bfb36a81e12a403701ac23a1ca
+        file: LFM2.5-24B-A2B-Q8_0.gguf
+        size_bytes: 25493732640
+        sha256: f09bf094a8a138c5b645598ca1abb6696a0fde26662d7af649b0713fdef330b6
+      - format: gguf
+        quant: 16bit
+        repo: LiquidAI/LFM2.5-24B-A2B-GGUF
+        revision: d790f111166905bfb36a81e12a403701ac23a1ca
+        file: LFM2.5-24B-A2B-F16.gguf
+        size_bytes: 47962094880
+        sha256: 2afb9d00f1749bf8533dfda28d5500aaf7e4db808aaa92f541c49b61d457deb2

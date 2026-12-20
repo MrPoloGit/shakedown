@@ -24,6 +24,12 @@ const MODEL_FILES: &[&str] = &[
     include_str!("../../suites/catalog/google.yaml"),
     include_str!("../../suites/catalog/openai.yaml"),
     include_str!("../../suites/catalog/thinkingmachines.yaml"),
+    include_str!("../../suites/catalog/recursivesi.yaml"),
+    include_str!("../../suites/catalog/zai.yaml"),
+    include_str!("../../suites/catalog/nvidia.yaml"),
+    include_str!("../../suites/catalog/poolside.yaml"),
+    include_str!("../../suites/catalog/deepseek.yaml"),
+    include_str!("../../suites/catalog/liquidai.yaml"),
     include_str!("../../suites/catalog/extrallms.yaml"),
 ];
 

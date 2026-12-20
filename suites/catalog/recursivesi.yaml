@@ -1,0 +1,100 @@
+# Recursive Superintelligence, Inc.'s (RecursiveSI) own releases. Part of the
+# split catalog — see ../catalog.yaml for the suites built from these models.
+models:
+  # Recursive's (RecursiveSI) Flint 1.1: MoE coding-agent model. 49 total
+  # layers (2 dense + 47 MoE, 256 routed experts + 1 shared expert, 6 routed
+  # experts active per token), but only 14 of those 49 are full-attention —
+  # the other 35 are 513-token sliding-window layers with a constant-size KV
+  # cache (confirmed via config.json's `layer_types`, which also shows RoPE
+  # is applied only on the sliding layers; the full-attention layers use no
+  # positional encoding at all, per the model's own README). Same "count only
+  # the full-attention layers" approximation already used for
+  # muse-glimmer-30b/muse-glimmer-1-5-30b (../meta.yaml) and loyal-6gb
+  # (../extrallms.yaml): `layers: 14` below, not 49.
+  #
+  # `params_b`/`active_params_b` are the vendor's own stated figures (39.8B
+  # total, ~2.5B active per token including the output head). Superseded
+  # `flint` (v1.0) deliberately NOT added: identical architecture, strictly
+  # worse benchmarks, would just be a duplicate entry.
+  #
+  # GGUF source is ggml-org's own conversion (ggml-org is the org that merged
+  # Flint support into llama.cpp, same pattern as this catalog's other
+  # ggml-org-converted MoE entries). Needs llama.cpp with Flint support
+  # (ggml-org/llama.cpp#30928, merged 2026-10-21) — already well below this
+  # catalog's pinned b13171 (published 2026-12-11), so the normal pinned
+  # binary handles this one, no override needed. Text-only source per the
+  # GGUF repo's own README: no mmproj/MTP/DFlash sidecar to pin.
+  - name: flint-v1-1
+    family: flint
+    params_b: 39.8
+    active_params_b: 2.5
+    layers: 14
+    kv_heads: 4
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: ggml-org/Flint-v1.1-GGUF
+        revision: 1b02bc87634fcb7d93250afdd9f4303f7aa118c8
+        file: Flint-v1.1-Q4_K_M.gguf
+        size_bytes: 23387911136
+        sha256: fc382a81e3be5b848eb2d38e90037ee334ec3f7ffcaaffef2988f858ca09c637
+      - format: gguf
+        quant: 8bit
+        repo: ggml-org/Flint-v1.1-GGUF
+        revision: 1b02bc87634fcb7d93250afdd9f4303f7aa118c8
+        file: Flint-v1.1-Q8_0.gguf
+        size_bytes: 42350359520
+        sha256: f71e40abfa484f0592ed43a72f91b690c789ba3994a17c543b996fbc1f2d852f
+      - format: gguf
+        quant: 16bit
+        repo: ggml-org/Flint-v1.1-GGUF
+        revision: 1b02bc87634fcb7d93250afdd9f4303f7aa118c8
+        file: Flint-v1.1-BF16.gguf
+        size_bytes: 79625761760
+        sha256: 7ea762d094786dd822bb331e3904a487cdb09f850f70b5a7358e300ee9a8fec3
+      # RecursiveSI's own MLX int4 conversion (their repo, not a third
+      # party's) — 5 safetensors shards, zero-indexed by the vendor
+      # (model-00000..00004, unlike most other repos' 1-indexed "...-of-N"
+      # naming).
+      - format: mlx
+        quant: 4bit
+        repo: RecursiveSI/flint-v1.1-int4
+        revision: 9f9dcd02462e03e17d9a6c6ecee4885fde852697
+        file: model-00000.safetensors
+        size_bytes: 5422876384
+        sha256: 143fd6bf4af3217d519476dd648a3c3cd47edcf1ace18ec70aa79ee287fca57b
+        extra_files:
+          - file: model-00001.safetensors
+            size_bytes: 5368840168
+            sha256: b41f93884c9ba8bfdb624f167f97836a6b82774c00362e57cca33dc2c378cb22
+          - file: model-00002.safetensors
+            size_bytes: 5368840144
+            sha256: 36921ed809935db2055c02bd27fe199bbe4b2cb5ad3d493f6a242ac3de433e0d
+          - file: model-00003.safetensors
+            size_bytes: 5385629296
+            sha256: 373deb25308d0b9e57701984f9bebc4a53f82bd1aeabd7488a9caef25f31a9a8
+          - file: model-00004.safetensors
+            size_bytes: 3507754408
+            sha256: 1ea9ef29de0104e3be6be4af2fc6957fc6ff2acccad5dda80fd1e0287e9db24a
+          - file: config.json
+            size_bytes: 3082
+            sha256: 9504e3fa6d028ff7b66b0d9d3a6d8a4d126b40e474e3b7fa860385b359ebf4e3
+          - file: tokenizer.json
+            size_bytes: 10879128
+            sha256: a263cce0b7e2b03f7ee07ce809783ef4b47f160c3f268a4ea1524f638da45b68
+          - file: tokenizer_config.json
+            size_bytes: 30439
+            sha256: 159ac88217e90ffd0a4a294726048bb302829e82e1958dc85bb203aa79138fbf
+          - file: special_tokens_map.json
+            size_bytes: 20192
+            sha256: be37b302338dda189bc70bfbe902d8faebeb5986d60c1342713439eefc4ca182
+          - file: generation_config.json
+            size_bytes: 202
+            sha256: a499c71895e008abd572558a5ad5904feaed92cf2a3b6e2cb0e9cabf03b96ed3
+          - file: chat_template.jinja
+            size_bytes: 2328
+            sha256: 7940f4ffa3275c36caa4a582f845aaad79da11018b3961e8fbcad6ae29733466
+          - file: flint-int4.json
+            size_bytes: 1211
+            sha256: 052da6ebbfe8ad8a3727fe08612ab327d20772ed03a178ce0079a32d048cfe76
