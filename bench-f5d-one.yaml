@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=../schemas/config.json
+defaults:
+  engines: [llama.cpp]
+  models: [qwen4-35b-a3b-f5d-iq2xxs]
+  quant: 4bit
+  context: 8k
+  concurrency: 1
+mode: defaults
+limits:
+  time: 1h
+  disk: 200GB
+  per_run_timeout: 15m

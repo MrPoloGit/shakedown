@@ -60,6 +60,7 @@ async fn every_file_of_a_model_directory_is_fetched_once() {
             file("config.json", &config),
             file("tokenizer.json", &tokenizer),
         ],
+        companion: None,
     };
     assert_eq!(
         source.total_size(),

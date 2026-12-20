@@ -67,11 +67,21 @@ pub enum EngineKind {
     /// than a version shakedown can pin and hash itself.
     #[serde(rename = "tabbyapi")]
     TabbyApi,
+    /// FreeToken, an edge-native MoE server offloading experts to host RAM, on NVIDIA
+    /// Linux. Connect-only: PyPI ships no macOS wheel to install and verify here.
+    #[serde(rename = "freetoken")]
+    FreeToken,
+    /// Magnitude, an SSD-streaming server (GPU/RAM/SSD tiered MoE experts), on
+    /// macOS/Linux/Windows. Connect-only: a self-updating, single-instance-per-account
+    /// background service driven by its own CLI (`magnitude models pull/load/context`),
+    /// not a flags-launched binary shakedown can own the lifecycle of.
+    #[serde(rename = "magnitude")]
+    Magnitude,
 }
 
 impl EngineKind {
     /// Every engine, in declaration order.
-    pub const ALL: [EngineKind; 16] = [
+    pub const ALL: [EngineKind; 18] = [
         EngineKind::LlamaCpp,
         EngineKind::Mlx,
         EngineKind::Ollama,
@@ -88,6 +98,8 @@ impl EngineKind {
         EngineKind::Max,
         EngineKind::Lmdeploy,
         EngineKind::TabbyApi,
+        EngineKind::FreeToken,
+        EngineKind::Magnitude,
     ];
 
     /// The name used in config files and output.
@@ -109,6 +121,8 @@ impl EngineKind {
             EngineKind::Max => "max",
             EngineKind::Lmdeploy => "lmdeploy",
             EngineKind::TabbyApi => "tabbyapi",
+            EngineKind::FreeToken => "freetoken",
+            EngineKind::Magnitude => "magnitude",
         }
     }
 
@@ -118,7 +132,8 @@ impl EngineKind {
             EngineKind::LlamaCpp
             | EngineKind::Ollama
             | EngineKind::LmStudio
-            | EngineKind::Basalt => ModelFormat::Gguf,
+            | EngineKind::Basalt
+            | EngineKind::Magnitude => ModelFormat::Gguf,
             EngineKind::Mlx
             | EngineKind::Mtplx
             | EngineKind::Vmlx
@@ -130,7 +145,8 @@ impl EngineKind {
             | EngineKind::Ninfer
             | EngineKind::Max
             | EngineKind::Lmdeploy
-            | EngineKind::TabbyApi => ModelFormat::Safetensors,
+            | EngineKind::TabbyApi
+            | EngineKind::FreeToken => ModelFormat::Safetensors,
         }
     }
 }

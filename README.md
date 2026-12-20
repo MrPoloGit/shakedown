@@ -21,6 +21,8 @@ cargo run -- config schema
 Config merges in this order: built-in base, preset (`quick`, `standard`, `exhaustive`), hardware profile, your `--config` file, then command-line flags.
 Presets live in [`presets/`](presets), profiles in [`profiles/`](profiles), models and suites in [`suites/catalog.yaml`](suites/catalog.yaml).
 
+See [`docs/USAGE.md`](docs/USAGE.md) for the full how-to: every command, writing config files, connect-only engines, and adding a model to the catalog.
+
 ## Development
 
 ```sh

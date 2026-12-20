@@ -246,6 +246,16 @@
           "description": "TabbyAPI, the official server for ExLlamaV3, on NVIDIA/AMD Linux or NVIDIA Windows.\nConnect-only: its own install script picks GPU-specific builds at run time rather\nthan a version shakedown can pin and hash itself.",
           "type": "string",
           "const": "tabbyapi"
+        },
+        {
+          "description": "FreeToken, an edge-native MoE server offloading experts to host RAM, on NVIDIA\nLinux. Connect-only: PyPI ships no macOS wheel to install and verify here.",
+          "type": "string",
+          "const": "freetoken"
+        },
+        {
+          "description": "Magnitude, an SSD-streaming server (GPU/RAM/SSD tiered MoE experts), on\nmacOS/Linux/Windows. Connect-only: a self-updating, single-instance-per-account\nbackground service driven by its own CLI (`magnitude models pull/load/context`),\nnot a flags-launched binary shakedown can own the lifecycle of.",
+          "type": "string",
+          "const": "magnitude"
         }
       ]
     },

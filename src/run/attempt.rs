@@ -60,7 +60,7 @@ impl Runner<'_> {
             .iter()
             .position(|e| e.kind() == spec.axes.engine)
             .ok_or_else(|| other("engine adapter vanished"))?;
-        let (binary, model, model_sha256) = self.fetch(spec, engine_index, keep).await?;
+        let (binary, model, model_sha256, ple_path) = self.fetch(spec, engine_index, keep).await?;
         self.set_status(&spec.id, RunStatus::Starting)?;
         let baseline = memory_state().await?;
         for message in telemetry::idle_check(&baseline).await {
@@ -80,6 +80,7 @@ impl Runner<'_> {
             log_dir: self.paths.run_logs(&spec.id.0),
             model_sha256,
             kv_cache_type,
+            ple_path,
         };
         let engine = self.engines[engine_index].as_ref();
         if engine.connect_only() {
@@ -132,14 +133,15 @@ impl Runner<'_> {
         Ok(metrics)
     }
 
-    /// Installs the engine and downloads the model; returns their paths. The
-    /// binary is `None` for a connect-only engine: there is nothing to install.
+    /// Installs the engine and downloads the model (and its companion file, if
+    /// its source has one); returns their paths. The binary is `None` for a
+    /// connect-only engine: there is nothing to install.
     async fn fetch(
         &mut self,
         spec: &RunSpec,
         engine_index: usize,
         keep: &[PathBuf],
-    ) -> Result<(Option<PathBuf>, PathBuf, String), FailureReason> {
+    ) -> Result<(Option<PathBuf>, PathBuf, String, Option<PathBuf>), FailureReason> {
         let engine = self.engines[engine_index].as_ref();
         let binary = match (
             engine.binary_override(),
@@ -234,7 +236,72 @@ impl Runner<'_> {
         )
         .await
         .map_err(other)?;
-        Ok((binary, path, source.sha256.clone()))
+        let ple_path = match &source.companion {
+            Some(companion) => Some(self.fetch_companion(spec, companion, keep).await?),
+            None => None,
+        };
+        Ok((binary, path, source.sha256.clone(), ple_path))
+    }
+
+    /// Downloads a source's companion file (its own repo, verified on its own),
+    /// freeing disk space first if needed.
+    async fn fetch_companion(
+        &mut self,
+        spec: &RunSpec,
+        companion: &crate::models::Companion,
+        keep: &[PathBuf],
+    ) -> Result<PathBuf, FailureReason> {
+        let companion_source = companion.as_source();
+        let present =
+            cache::is_present(self.store, &self.paths, &companion_source).map_err(other)?;
+        if !present {
+            let removed = cache::make_room(
+                self.store,
+                &companion.file,
+                companion.size_bytes,
+                self.config.disk_budget,
+                keep,
+            )
+            .map_err(other)?;
+            for file in removed {
+                emit(
+                    &self.events,
+                    Event::Warning {
+                        id: Some(spec.id.clone()),
+                        message: format!(
+                            "removed {} to stay within the disk budget",
+                            file.display()
+                        ),
+                    },
+                );
+            }
+        }
+        let events = self.events.clone();
+        let file = companion.file.clone();
+        let mut last = 0u64;
+        let progress = move |done: u64, total: u64| {
+            if done == total || done >= last + DOWNLOAD_EVENT_EVERY || last == 0 {
+                last = done.max(1);
+                emit(
+                    &events,
+                    Event::Download {
+                        file: file.clone(),
+                        done,
+                        total,
+                    },
+                );
+            }
+        };
+        cache::ensure_companion(
+            self.store,
+            &self.downloader,
+            &self.paths,
+            companion,
+            &discover::free_space,
+            progress,
+        )
+        .await
+        .map_err(other)
     }
 
     /// Readiness, warmup, measurement and the sanity check, while the engine runs.
@@ -480,7 +547,7 @@ impl Runner<'_> {
             .iter()
             .position(|e| e.kind() == axes.engine)
             .ok_or_else(|| other("engine adapter vanished"))?;
-        let (binary, model, model_sha256) = self.fetch(&spec, engine_index, &[]).await?;
+        let (binary, model, model_sha256, ple_path) = self.fetch(&spec, engine_index, &[]).await?;
         let baseline = memory_state().await?;
         let launch_spec = LaunchSpec {
             model,
@@ -490,6 +557,7 @@ impl Runner<'_> {
             log_dir: self.paths.run_logs(&format!("live-{}", spec.id.0)),
             model_sha256,
             kv_cache_type: None,
+            ple_path,
         };
         let engine = self.engines[engine_index].as_ref();
         if engine.connect_only() {

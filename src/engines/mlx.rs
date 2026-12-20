@@ -218,6 +218,7 @@ mod tests {
             log_dir: "/logs/run1".into(),
             model_sha256: String::new(),
             kv_cache_type: None,
+            ple_path: None,
         };
         let args = mlx.args(&spec).join(" ");
         assert!(

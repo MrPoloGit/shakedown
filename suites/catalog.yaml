@@ -439,14 +439,173 @@ models:
             size_bytes: 11897
             sha256: 33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0
   # Same architecture shape as qwen4-35b-a3b above (same base, fine-tune "f5d").
-  - name: qwen4-35b-a3b-f5d
+  # cfzx008's repo ships 7 GGUF quants; shakedown's Quant enum only has 3 slots
+  # (4bit/8bit/16bit, an ordinal small/medium/large ranking, not a literal bit
+  # count), so each quant file is its own catalog entry rather than colliding
+  # on (format, quant) within one model. Q6_K/Q8_0 exceed this Mac mini's
+  # ~26.8GB GPU memory limit and are expected to be predicted won't-fit and
+  # skipped before download.
+  #
+  # Every one of these quants deliberately omits qwen4exp's ~22GB per-layer
+  # embedding table ("engram"/PLE, per_layer_token_embd.weight) to avoid
+  # repeating that file across all 7 downloads — per the repo's own README,
+  # it's downloaded once and passed to llama.cpp via `--ple`/`-ot`
+  # (src/engines/llamacpp.rs). Without it llama.cpp refuses to start with
+  # `tensor 'per_layer_token_embd.weight' not found` — confirmed this is not
+  # a broken file: ggml-org's own qwen4-35b-a3b quants bundle the same table
+  # inside one of their split shards instead of stripping it out. Pinned here
+  # as `companion` (banyohavlusu23's Q8_0 engram table, the README's own
+  # recommended choice, shared across every quant below) rather than
+  # `extra_files`, since it lives in a different HF repo than the quants.
+  # It's kept in system RAM, not GPU memory, so it doesn't count toward the
+  # GPU memory-fit prediction above.
+  - name: qwen4-35b-a3b-f5d-iq2xxs
     family: qwen4
     params_b: 57.0
     active_params_b: 3.0
     layers: 10
     kv_heads: 2
     head_dim: 256
-    sources: []
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: cfzx008/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
+        revision: 34fa7e98014b95e077f2511a47ca3131aeef8cd4
+        file: Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-IQ2_XXS.gguf
+        size_bytes: 13698261024
+        sha256: 7005492cfb9ce10ec23e829ee9b6f3b91759ac2a7f606e59b12179029858699b
+        companion:
+          repo: banyohavlusu23/Qwen4-35B-A3B-PLE-Q8_0-GGUF
+          revision: 6bc7274c734dc24355b5a736b1f9c95510d74975
+          file: Qwen4-35B-A3B-PLE-Q8_0.gguf
+          size_bytes: 21760490304
+          sha256: 428090f4daf4b80eaa095e89f07d9c4e34b124d0b5eaf453bec7f1c49ee16222
+  - name: qwen4-35b-a3b-f5d-iq2xs
+    family: qwen4
+    params_b: 57.0
+    active_params_b: 3.0
+    layers: 10
+    kv_heads: 2
+    head_dim: 256
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: cfzx008/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
+        revision: 34fa7e98014b95e077f2511a47ca3131aeef8cd4
+        file: Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-IQ2_XS.gguf
+        size_bytes: 14681473056
+        sha256: 44f7736ceebc7245ad325a9150fac96203b2d034b20aaeea9fc9537aa7b1c18f
+        companion:
+          repo: banyohavlusu23/Qwen4-35B-A3B-PLE-Q8_0-GGUF
+          revision: 6bc7274c734dc24355b5a736b1f9c95510d74975
+          file: Qwen4-35B-A3B-PLE-Q8_0.gguf
+          size_bytes: 21760490304
+          sha256: 428090f4daf4b80eaa095e89f07d9c4e34b124d0b5eaf453bec7f1c49ee16222
+  - name: qwen4-35b-a3b-f5d-q3km
+    family: qwen4
+    params_b: 57.0
+    active_params_b: 3.0
+    layers: 10
+    kv_heads: 2
+    head_dim: 256
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: cfzx008/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
+        revision: 34fa7e98014b95e077f2511a47ca3131aeef8cd4
+        file: Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-Q3_K_M.gguf
+        size_bytes: 17406979808
+        sha256: 3ebea1bd5c59baa17f451a31b018d7f7daa7c7cebb183f036390ea5eade1c327
+        companion:
+          repo: banyohavlusu23/Qwen4-35B-A3B-PLE-Q8_0-GGUF
+          revision: 6bc7274c734dc24355b5a736b1f9c95510d74975
+          file: Qwen4-35B-A3B-PLE-Q8_0.gguf
+          size_bytes: 21760490304
+          sha256: 428090f4daf4b80eaa095e89f07d9c4e34b124d0b5eaf453bec7f1c49ee16222
+  - name: qwen4-35b-a3b-f5d-iq4xs
+    family: qwen4
+    params_b: 57.0
+    active_params_b: 3.0
+    layers: 10
+    kv_heads: 2
+    head_dim: 256
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: cfzx008/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
+        revision: 34fa7e98014b95e077f2511a47ca3131aeef8cd4
+        file: Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-IQ4_XS.gguf
+        size_bytes: 19661896672
+        sha256: 0b0380138afc7b992d0b6b1be3063d05e8f17a9a126689e6549c0f0d2a71816f
+        companion:
+          repo: banyohavlusu23/Qwen4-35B-A3B-PLE-Q8_0-GGUF
+          revision: 6bc7274c734dc24355b5a736b1f9c95510d74975
+          file: Qwen4-35B-A3B-PLE-Q8_0.gguf
+          size_bytes: 21760490304
+          sha256: 428090f4daf4b80eaa095e89f07d9c4e34b124d0b5eaf453bec7f1c49ee16222
+  - name: qwen4-35b-a3b-f5d-q4km
+    family: qwen4
+    params_b: 57.0
+    active_params_b: 3.0
+    layers: 10
+    kv_heads: 2
+    head_dim: 256
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: cfzx008/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
+        revision: 34fa7e98014b95e077f2511a47ca3131aeef8cd4
+        file: Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-Q4_K_M.gguf
+        size_bytes: 21997876448
+        sha256: a4190e24de5923275d6521e2587f9408b363cafb4348f3d8f4f2ab4f203cf00d
+        companion:
+          repo: banyohavlusu23/Qwen4-35B-A3B-PLE-Q8_0-GGUF
+          revision: 6bc7274c734dc24355b5a736b1f9c95510d74975
+          file: Qwen4-35B-A3B-PLE-Q8_0.gguf
+          size_bytes: 21760490304
+          sha256: 428090f4daf4b80eaa095e89f07d9c4e34b124d0b5eaf453bec7f1c49ee16222
+  - name: qwen4-35b-a3b-f5d-q6k
+    family: qwen4
+    params_b: 57.0
+    active_params_b: 3.0
+    layers: 10
+    kv_heads: 2
+    head_dim: 256
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: cfzx008/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
+        revision: 34fa7e98014b95e077f2511a47ca3131aeef8cd4
+        file: Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-Q6_K.gguf
+        size_bytes: 30504255520
+        sha256: ecd4da3fd81108077b8f48923beaf2a81df18f1574b5000f110eb6e01f68c2a0
+        companion:
+          repo: banyohavlusu23/Qwen4-35B-A3B-PLE-Q8_0-GGUF
+          revision: 6bc7274c734dc24355b5a736b1f9c95510d74975
+          file: Qwen4-35B-A3B-PLE-Q8_0.gguf
+          size_bytes: 21760490304
+          sha256: 428090f4daf4b80eaa095e89f07d9c4e34b124d0b5eaf453bec7f1c49ee16222
+  - name: qwen4-35b-a3b-f5d-q8-0
+    family: qwen4
+    params_b: 57.0
+    active_params_b: 3.0
+    layers: 10
+    kv_heads: 2
+    head_dim: 256
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: cfzx008/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF
+        revision: 34fa7e98014b95e077f2511a47ca3131aeef8cd4
+        file: Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF-Q8_0.gguf
+        size_bytes: 39550017312
+        sha256: ea0c8acee4956d221c2f203792110028f823dcc4d6adf0991fff36909cde6fb0
+        companion:
+          repo: banyohavlusu23/Qwen4-35B-A3B-PLE-Q8_0-GGUF
+          revision: 6bc7274c734dc24355b5a736b1f9c95510d74975
+          file: Qwen4-35B-A3B-PLE-Q8_0.gguf
+          size_bytes: 21760490304
+          sha256: 428090f4daf4b80eaa095e89f07d9c4e34b124d0b5eaf453bec7f1c49ee16222
   # Same architecture shape as qwen3-30b-a3b above (uniform dense attention,
   # 48 layers), just a coder-tuned fine-tune of the same base.
   - name: qwen3-coder-30b-a3b
@@ -511,6 +670,89 @@ models:
           - file: chat_template.jinja
             size_bytes: 6722
             sha256: 672e747c77e990320152343b0a4951222e40de5645297905d89afba05586d827
+  # Loyal AI's ternary (~1.6-bit) fine-tune of Qwen3.8-27B. New "qwen35" family:
+  # a hybrid linear/full-attention architecture (65 total blocks, but only 17 are
+  # full attention per `qwen35.attention.recurrent_layers`/full_attention_interval=4
+  # in the GGUF header — the other 48 are SSM layers with smaller constant state),
+  # same reasoning as qwen4-35b-a3b-f5d-* above for why `layers` is 17, not 65.
+  #
+  # IMPORTANT: this file's weights are stored in a rotated (Hadamard-transformed)
+  # basis — confirmed via the GGUF's own `prism.hadamard.*` metadata, covering 400
+  # of its tensors. Per the repo's README, stock llama.cpp decodes this basis
+  # *incorrectly* (silently wrong output, not a clean failure): it needs a
+  # `llama-server` built from the commit in the repo's `runtime/llama-cpp-base-commit.txt`
+  # with `runtime/llama-cpp-explicit-post.patch` applied. Point shakedown at that
+  # self-built binary with `SHAKEDOWN_LLAMACPP_BINARY=/path/to/llama-server`
+  # (src/engines/llamacpp.rs's `LlamaCpp::resolve()`) before running this model —
+  # the pinned upstream release will load it but give meaningless results.
+  - name: loyal-6gb
+    family: qwen35
+    params_b: 26.9
+    layers: 17
+    kv_heads: 4
+    head_dim: 256
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: LoyalAI/loyal-6gb
+        revision: 5a1e0aadca6e25468146e0ef18e1f191102de693
+        file: loyal-6gb.gguf
+        size_bytes: 6163839520
+        sha256: fd6c4ab8bad7bd626b70c14fe139818b2501c54ced96130672afc01aed8ec079
+  # Thinking Machines Lab's Inkling 2 Mini. New "inkling2" family: a looped MoE
+  # (GGUF arch `inkling2_loop`, confirmed directly from the header) — 24 declared
+  # blocks, but layers 6-18 run 3 times each with shared weights
+  # (`inkling2_loop.loop.start/end/count`), and 20 of the 24 are 1024-token
+  # sliding-window (local) attention rather than full attention
+  # (`inkling2_loop.attention.sliding_window_pattern`). `layers: 4` below counts
+  # only the global/full-attention layer slots, same undercounting approximation
+  # as qwen4-35b-a3b-f5d-*/loyal-6gb above for their SSM/local layers — two of
+  # these four also sit inside the 3x loop, which may undercount their real KV
+  # growth further; treat the KV-cache estimate for this model as rougher than
+  # most entries here. `active_params_b` is the vendor's "effective active"
+  # figure (3.4B per pass x3 loop passes ~= 5.4B), not a single-pass count, to
+  # better match what `active_params()` is used for (compute per generated
+  # token).
+  #
+  # Also a multimodal (text+vision) model — the GGUF repo ships matching
+  # `mmproj-*` vision-projector files, not pinned here since shakedown only
+  # benchmarks text completion and llama-server loads the text GGUF fine without
+  # one. Needs real llama.cpp arch support for `inkling2_loop`: confirmed
+  # present since before this catalog's pinned release (added upstream
+  # 2026-11-14, well before the pinned b13171), so the normal pinned binary
+  # handles this one, unlike loyal-6gb above. Per the model card, Apple Silicon
+  # needs 32GB+ memory; only the smallest (IQ4_NL, ~17.6GB) is expected to fit
+  # this Mac mini's GPU memory limit, Q8_0/BF16 should be predicted won't-fit
+  # and skipped.
+  - name: inkling-2-mini
+    family: inkling2
+    params_b: 26.4
+    active_params_b: 5.4
+    layers: 4
+    kv_heads: 8
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: ggml-org/Inkling-2-Mini-GGUF
+        revision: 0bdc580634ceac4c4d921f452777bf44228de9af
+        file: Inkling-2-Mini-IQ4_NL.gguf
+        size_bytes: 17627940768
+        sha256: cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4
+      - format: gguf
+        quant: 8bit
+        repo: ggml-org/Inkling-2-Mini-GGUF
+        revision: 0bdc580634ceac4c4d921f452777bf44228de9af
+        file: Inkling-2-Mini-Q8_0.gguf
+        size_bytes: 27820099264
+        sha256: d57542f8aea5d7639beba5fc4ae7f584754916f63ac5d5a69328c27f652f45da
+      - format: gguf
+        quant: 16bit
+        repo: ggml-org/Inkling-2-Mini-GGUF
+        revision: 0bdc580634ceac4c4d921f452777bf44228de9af
+        file: Inkling-2-Mini-BF16.gguf
+        size_bytes: 52226509504
+        sha256: 7074c9762e6769a608c7b23960a7fd2444880b1174a3910149749f6d01389aec
 suites:
   - name: quick
     description: Small dense, mid dense and a ~3B-active MoE; fits 32GB Apple Silicon at 4bit.
