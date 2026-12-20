@@ -1,9 +1,5 @@
-# Suites built from the per-company catalogs in suites/catalog/ (qwen.yaml,
-# meta.yaml, openai.yaml, thinkingmachines.yaml, google.yaml). Models are
-# pinned to a Hugging Face repo, revision, file, size and SHA-256 in those
-# files; this file only names the suites built over them. Add a new company's
-# models by creating suites/catalog/<company>.yaml with the same `models:`
-# shape, no change needed here unless it should join a suite below.
+# Named suites over the models pinned in suites/catalog/*.yaml (one file per
+# company, plus extrallms.yaml). See docs/USAGE.md for how to add a model.
 suites:
   - name: quick
     description: Small dense, mid dense and a ~3B-active MoE; fits 32GB Apple Silicon at 4bit.

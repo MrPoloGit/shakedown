@@ -1,24 +1,9 @@
-# NVIDIA's own releases (the Nemotron family). GGUF conversions hosted by
-# bartowski count as official here since the underlying model is NVIDIA's
-# own. Part of the split catalog — see ../catalog.yaml for the suites built
-# from these models.
+# NVIDIA's own releases (the Nemotron family). bartowski's GGUF counts as
+# official here since the underlying model is NVIDIA's own.
 models:
-  # NVIDIA's Nemotron-Nano-9B-v2: a hybrid Mamba-2 / Transformer dense model
-  # (HF arch `NemotronHForCausalLM`, GGUF arch `nemotron_h` — confirmed
-  # present in ggml-org/llama.cpp's llama-arch.cpp, so the normal pinned
-  # release should handle this one with no patch). `config.json`'s
-  # `hybrid_override_pattern` is a 56-character string, one char per layer
-  # (M = Mamba-2 mixer, - = FFN-only layer, * = full attention) — only 4 of
-  # the 56 layers are full attention, so `layers: 4` below follows this
-  # catalog's established "count only full-attention layers" convention
-  # (see loyal-6gb/muse-glimmer entries elsewhere in the catalog): shakedown's
-  # KV-cache formula assumes uniform dense attention, and the 52 Mamba-2/FFN
-  # layers keep a small constant-size SSM state rather than a growing KV
-  # cache. `params_b: 8.9` is HF's own reported safetensors total
-  # (8,888,227,328). No official NVIDIA GGUF exists for this one; pinned here
-  # from bartowski's well-known, widely-used GGUF conversion instead. License:
-  # NVIDIA Open Model License (not Apache/MIT, but open-weight and
-  # redistributable).
+  # Hybrid Mamba-2/Transformer dense model (`nemotron_h`, already registered).
+  # `layers: 4` of 56 counts only full-attention layers. No official NVIDIA
+  # GGUF exists; pinned from bartowski's well-known conversion instead.
   - name: nemotron-nano-9b-v2
     family: nemotron_h
     params_b: 8.9
@@ -47,20 +32,9 @@ models:
         file: nvidia_NVIDIA-Nemotron-Nano-9B-v2-bf16.gguf
         size_bytes: 17788743232
         sha256: 8ef005da11f47cf640cec564b3b761759a360b83fc42d33057e981343094d027
-  # NVIDIA's own official GGUF for the newer-generation Nemotron-3 Nano 4B —
-  # same `nemotron_h` hybrid Mamba-2/Transformer family as
-  # nemotron-nano-9b-v2 above, smaller and a newer training generation.
-  # `config.json`'s `hybrid_override_pattern` is 42 characters (M/-/* as
-  # above) with only 4 full-attention layers, so `layers: 4` again counts
-  # only those (same reasoning as nemotron-nano-9b-v2 above — the other 38
-  # Mamba-2/FFN layers don't grow a KV cache). `params_b: 4.0` is HF's own
-  # reported safetensors total for the BF16 base (3,973,556,832). This GGUF
-  # repo is NVIDIA's own (not a third-party conversion) and its README gives
-  # a working `llama-server -hf nvidia/NVIDIA-Nemotron-3-Nano-4B-GGUF:Q4_K_M`
-  # command directly, confirming it just works against a current llama.cpp
-  # build — no patch needed. Only one quant (Q4_K_M) is published in this
-  # repo, so only a `4bit` source exists here; NVIDIA hasn't shipped
-  # 8-bit/16-bit GGUF builds of this one themselves.
+  # Same `nemotron_h` hybrid family as nemotron-nano-9b-v2, smaller and
+  # newer; `layers: 4` of 42 again counts only full-attention layers. This
+  # GGUF is NVIDIA's own repo, and its README confirms it just works.
   - name: nemotron-3-nano-4b
     family: nemotron_h
     params_b: 4.0
@@ -75,39 +49,9 @@ models:
         file: NVIDIA-Nemotron3-Nano-4B-Q4_K_M.gguf
         size_bytes: 2837072864
         sha256: be5d9a656a51922f24f1f09a759cebb694e1f5d9728bf0ef9f8c972c5a0b5ef2
-  # NVIDIA's Nemotron-3.5-Bolt-74B-A9B: a "Puzzle"-NAS-searched heterogeneous
-  # MoE (HF arch `NemotronHPuzzleForCausalLM`, confirmed via the base BF16
-  # repo's config.json): 88 total decoder blocks — 40 Mamba-2 mixer blocks,
-  # 40 routed-MoE/FFN blocks (each with its own independently NAS-searched
-  # expert count/intermediate size, unlike a normal uniform MoE), and only 8
-  # full-attention blocks. Attention hyperparameters (`num_key_value_heads:
-  # 2`, `head_dim: 128`) are set at the top level and shared by all 8
-  # attention blocks (not overridden per-block), so unlike the heterogeneous
-  # MoE/Mamba blocks this part is safe to treat as uniform. `layers: 8` below
-  # counts only those full-attention blocks, same "count only full-attention
-  # layers" convention as nemotron-nano-9b-v2/nemotron-3-nano-4b above and
-  # muse-glimmer/loyal-6gb elsewhere in the catalog — the 40 Mamba-2 blocks
-  # keep a constant SSM state and the 40 MoE blocks are pure FFN, neither
-  # grows a KV cache. `params_b: 74.0`/`active_params_b: 9.0` are the model
-  # card's own "Total Parameters: 74B (9B active)" figures.
-  #
-  # Also a vision-language model (C-RADIO v4-H vision encoder) — the GGUF
-  # repo ships a matching `mmproj-*` file, deliberately not pinned here since
-  # shakedown only benchmarks text completion. Native 2-bit quantization
-  # (IQ2) is the ONLY precision NVIDIA published for this one (built for a
-  # 24GB memory budget), so `quant: 4bit` here is the closest ordinal slot,
-  # not literal, same pattern as gpt-oss's MXFP4/loyal-6gb's ternary
-  # elsewhere in this catalog.
-  #
-  # CAUTION, genuinely unverified: llama.cpp's own arch table does register
-  # `LLM_ARCH_NEMOTRON_H_MOE`, which is almost certainly the GGUF arch tag
-  # this heterogeneous Mamba+MoE+attention model converts to — a good sign —
-  # but the README itself only says "use the latest llama.cpp" with no
-  # pinned build number or merged-PR reference the way the other two
-  # Nemotron entries above got, and this file wasn't test-loaded against
-  # this catalog's actual pinned release. Treat a load failure here as an
-  # open question (possibly needing a newer release than the one pinned),
-  # not a typo'd hash.
+  # "Puzzle"-NAS heterogeneous MoE: `layers: 8` of 88 blocks counts only the
+  # full-attention ones; native 2-bit, so `quant: 4bit` is ordinal. CAUTION,
+  # unverified: README names no llama.cpp build/PR.
   - name: nemotron-3-5-bolt-74b-a9b
     family: nemotron_h_moe
     params_b: 74.0

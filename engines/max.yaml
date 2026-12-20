@@ -1,14 +1,6 @@
-# MAX (Modular's inference server) is a Python package installed into its own
-# environment from a lockfile with hashes (`max-requirements.txt`, from
-# `uv pip compile --generate-hashes`). Pinned for macOS arm64 + Python 3.12,
-# the platform this was verified against (`max serve --devices=cpu`, confirmed
-# real inference end-to-end on this Mac mini, 2026-12-17) — MAX also ships
-# Linux x86_64/aarch64 wheels, but those aren't pinned here yet since nothing
-# in this project runs on that hardware yet.
-#
-# Needs the `contrib` extra alongside `serve`: without it, `max serve` refuses
-# Qwen3's architecture with "Its 'text_generation' implementation ships in the
-# 'max[contrib]' extra" (found the hard way, running this against qwen3-1.7b).
+# MAX (Modular's inference server), pinned for macOS arm64 + Python 3.12,
+# verified end-to-end on this Mac mini. Needs the `contrib` extra alongside
+# `serve`, or `max serve` refuses Qwen3's architecture.
 max:
   package: max[serve,contrib]
   version: 26.8.0

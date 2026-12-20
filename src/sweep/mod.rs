@@ -109,10 +109,9 @@ pub fn build_quant_specs(
         .collect())
 }
 
-/// The one spec every KV-cache-type rung reuses. Its axes don't include the
-/// KV-cache type, so its `RunId` is the same every time and callers must
-/// requeue it before each rung. `None` unless the engine is llama.cpp and some
-/// quant has a source; prefers `Quant::Bits4`, else the first available quant.
+/// The one spec every KV-cache-type rung reuses; its `RunId` is the same
+/// every time, so callers must requeue it before each rung. `None` unless
+/// the engine is llama.cpp and some quant has a source.
 pub fn build_kv_cache_spec(
     catalog: &Catalog,
     config: &SweepConfig,
@@ -129,10 +128,9 @@ pub fn build_kv_cache_spec(
     Ok(quant.map(|q| RunSpec::new(config.axes(q), RunRole::Baseline)))
 }
 
-/// Runs every quant spec, then (if given) every KV-cache type against
-/// `kv_cache_spec`. Failed runs are recorded as data, not treated as errors.
-/// `plan` must already have every spec from `quant_specs` and `kv_cache_spec`
-/// saved into it.
+/// Runs every quant spec, then every KV-cache type against `kv_cache_spec`.
+/// Failed runs are recorded as data, not errors; `plan` must already have
+/// every spec saved into it.
 pub async fn run_sweep(
     runner: &mut Runner<'_>,
     plan: PlanId,

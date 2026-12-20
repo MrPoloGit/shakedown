@@ -1,8 +1,6 @@
-//! The few OS calls std doesn't offer. On Unix these are single libc calls
-//! (together with the Metal probes, the only `unsafe` in the crate); Windows
-//! has no equivalent syscalls exposed the same way, so it shells out to the
-//! built-in `taskkill`/`tasklist`, same as this project already does for
-//! other OS-specific lookups (e.g. `ps`, `df`).
+//! The few OS calls std doesn't offer. On Unix these are single libc calls;
+//! Windows has no equivalent exposed the same way, so it shells out to
+//! `taskkill`/`tasklist` instead.
 #![allow(unsafe_code)]
 
 use std::fs::File;
@@ -60,9 +58,8 @@ pub fn is_alive(pid: u32) -> bool {
 }
 
 /// Terminates `pid`. Windows has no remote graceful-terminate signal, so
-/// both `Signal::Term` and `Signal::Kill` force-kill immediately; the grace
-/// period a caller waits between them (see `EngineProcess::stop`) just has
-/// no effect here. Every caller discards this function's error anyway.
+/// both `Signal::Term` and `Signal::Kill` force-kill immediately; any grace
+/// period a caller waits between them has no effect here.
 #[cfg(windows)]
 pub fn send_signal(pid: u32, _signal: Signal) -> io::Result<()> {
     if pid == 0 {

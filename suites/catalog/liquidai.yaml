@@ -1,18 +1,8 @@
-# Liquid AI's own releases (Liquid Foundation Models). Part of the split
-# catalog — see ../catalog.yaml for the suites built from these models.
+# Liquid AI's own releases (Liquid Foundation Models).
 models:
-  # Liquid AI's LFM2.5-2.6B: current-generation dense hybrid model (supersedes
-  # the now-deprecated LFM2-2.6B, which this repo's own model card marks via
-  # `new_version:`). Confirmed via config.json: 30 total decoder layers, but
-  # only 8 are full attention (`layer_types`: 8x "full_attention", 22x
-  # "conv" — short-convolution blocks with a constant-size state, no growing
-  # KV cache). `layers: 8` below counts only the full-attention layers, same
-  # convention as muse-glimmer-30b/loyal-6gb elsewhere in this catalog for
-  # their non-uniform-attention layers. head_dim = hidden_size(2048) /
-  # num_attention_heads(32) = 64; kv_heads = num_key_value_heads = 8.
-  # params_b is the model card's own "Total parameters: 2.69B". No build
-  # caveat found — LFM2 architecture support has been in llama.cpp since
-  # before this catalog's pinned release.
+  # Current-gen dense hybrid model, supersedes LFM2-2.6B. `layers: 8` of 30
+  # counts only full-attention layers (the rest are constant-state conv
+  # blocks). LFM2 arch support predates this catalog's pinned release.
   - name: lfm2-5-2-6b
     family: lfm2
     params_b: 2.69
@@ -41,21 +31,9 @@ models:
         file: LFM2.5-2.6B-F16.gguf
         size_bytes: 5403158528
         sha256: e041c231351185eb390f9c417d3bfd1815869a50a8589f3f86e5b9add3c529f1
-  # Liquid AI's LFM3-1.7B: the newest architecture generation ("tri-hybrid":
-  # short convolution + sliding-window + full attention), confirmed via
-  # config.json's `layer_types` (24 layers: 13 conv, 5 sliding_attention
-  # [256-token bounded window, confirmed `sliding_window: 256` — doesn't grow
-  # with context, same reasoning as muse-glimmer's local layers], 6
-  # full_attention). `layers: 6` below counts only the full-attention
-  # layers. head_dim is explicit in config.json (128); kv_heads =
-  # num_key_value_heads = 4. params_b 1.73 is the model card's own figure.
-  #
-  # CAUTION, build requirement confirmed via the GGUF repo's own README: needs
-  # llama.cpp b11960+ ("Supported in llama.cpp b11960 and newer") — comfortably
-  # covered by this catalog's pinned release. A separate NVFP4 quant variant
-  # in the same repo additionally needs b12088+ for correct output on older
-  # builds; not relevant here since the plain K-quant files below aren't that
-  # variant, and NVFP4 isn't pinned.
+  # Newest "tri-hybrid" generation (conv + sliding-window + full attention).
+  # `layers: 6` of 24 counts only full-attention layers (sliding layers keep
+  # a constant 256-token window). Needs llama.cpp b11960+, below the pin.
   - name: lfm3-1-7b
     family: lfm3
     params_b: 1.73
@@ -84,17 +62,9 @@ models:
         file: LFM3-1.7B-F16.gguf
         size_bytes: 3466626336
         sha256: b7ab8b69a85e4dfbf62cdfd0e02d7d051ed09f2c5b84c701771dddb073b85970
-  # Liquid AI's LFM2.5-8B-A1B: a sparse MoE on the LFM2.5 architecture
-  # (`model_type: lfm2_moe`, 32 experts, top-4 routing), for variety against
-  # the two dense picks above. config.json's `layer_types` (24 layers: 18
-  # conv, 6 full_attention) confirms the model card's own breakdown ("24
-  # layers: 18 double-gated conv + 6 GQA"). `layers: 6` below counts only the
-  # full-attention layers, same convention as above. head_dim = hidden_size
-  # (2048) / num_attention_heads(32) = 64; kv_heads = 8. params_b/
-  # active_params_b are the model card's own "Total parameters: 8.3B" /
-  # "Active parameters: 1.5B". The README explicitly advertises "day-one
-  # support for llama.cpp, MLX, vLLM, and SGLang" — no build-version caveat
-  # found for this one.
+  # Sparse MoE on the LFM2.5 architecture (`lfm2_moe`), for variety against
+  # the dense picks above. `layers: 6` of 24 counts only full-attention
+  # layers. README advertises day-one llama.cpp/MLX/vLLM/SGLang support.
   - name: lfm2-5-8b-a1b
     family: lfm2moe
     params_b: 8.3
@@ -147,22 +117,9 @@ models:
           - file: chat_template.jinja
             size_bytes: 4674
             sha256: f434e8c96e6c0a63a022a3ad0a299bb94e58aa90e3c9ebe65034f8e8c6188aa9
-  # Liquid AI's LFM2.5-24B-A2B: same lfm2_moe architecture as
-  # lfm2-5-8b-a1b above, much larger — "the largest and final model in the
-  # LFM2.5 family" per its own README, a legitimate distinct size point on
-  # the same architecture (same precedent as gpt-oss-20b/120b elsewhere in
-  # this catalog). config.json's `layer_types` (40 layers: 30 conv, 10
-  # full_attention) matches the model card's own "40 layers: 30 double-gated
-  # short convolution blocks + 10 GQA". `layers: 10` below counts only the
-  # full-attention layers. head_dim = hidden_size(2048) /
-  # num_attention_heads(32) = 64; kv_heads = 8. params_b/active_params_b are
-  # the model card's own "Total parameters: 24.0B" / "Active parameters:
-  # 2.45B". The Q8_0 (~25.5GB) and F16 (~48GB) sources below are kept
-  # deliberately as over-capacity data points on this Mac mini's ~26.8GB GPU
-  # limit — same reasoning as the oversized qwen4-35b-a3b sources elsewhere —
-  # expect Q8_0 to be borderline and F16 to be predicted won't-fit and
-  # skipped before download. No build-version caveat found in this repo's
-  # README.
+  # Same `lfm2_moe` architecture as lfm2-5-8b-a1b, much larger. `layers: 10`
+  # of 40 counts only full-attention layers; Q8_0/F16 are deliberately
+  # oversized, same reasoning as qwen4-35b-a3b elsewhere.
   - name: lfm2-5-24b-a2b
     family: lfm2moe
     params_b: 24.0

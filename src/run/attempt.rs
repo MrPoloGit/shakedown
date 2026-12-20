@@ -531,12 +531,8 @@ impl Runner<'_> {
     }
 
     /// Launches `axes`'s engine and waits for it to answer, without running
-    /// the standard workload. For features, like the prefix-cache test, that
-    /// send their own request sequence against one live instance. Unlike
-    /// `attempt`, this never touches a run's status in the store — the axes
-    /// are only used to pick the engine, model and sizes, not to record a
-    /// tracked run — so the caller must always pair a successful result with
-    /// `stop_live`, even when its own requests fail, to stop the process.
+    /// the standard workload — for features like the prefix-cache test.
+    /// Unlike `attempt`, never touches a run's status in the store.
     pub async fn launch_live(
         &mut self,
         axes: &crate::core::RunAxes,

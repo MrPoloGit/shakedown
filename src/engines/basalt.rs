@@ -1,14 +1,6 @@
-//! Basalt's local server — connect-only: the user starts it themselves on their own
-//! NVIDIA Blackwell machine, shakedown only talks to it over HTTP.
-//!
-//! Basalt (`jesdga95/basalt`) only runs on an NVIDIA Blackwell GPU (Linux/Windows x64, or
-//! DGX/RTX Spark's integrated Blackwell on Arm64) — never on this Mac, and not on any CPU-only
-//! or non-Blackwell NVIDIA box either. It ships prebuilt, checksummed archives per release
-//! (`release.json` + a minisign signature), which would normally make it a candidate for the
-//! "shakedown installs and verifies it" shape like llama.cpp or MLX — but actually running one of
-//! those archives needs the Blackwell hardware shakedown is built on lacking, so there's no way
-//! to pin/verify/launch it from here. Connect-only, same as LM Studio and oMLX, until shakedown
-//! runs on a Linux NVIDIA box (phase 3) and that changes.
+//! Basalt's local server — connect-only: it needs an NVIDIA Blackwell GPU
+//! shakedown has no way to run or verify archives against here, so the user
+//! starts it themselves and shakedown only talks to it over HTTP.
 
 use std::path::Path;
 
@@ -81,11 +73,9 @@ impl Engine for Basalt {
             health_path: "/health".to_owned(),
             tokenize_path: None,
             extra_body: None,
-            // Basalt's own server log reports a cached-token count on every completion
-            // (`pp=<prompt tokens>/<cached>c`) with no documented request field to turn
-            // caching off, unlike llama.cpp's `cache_prompt`. Treated like Ollama: caching
-            // that can't be disabled from here, so a measured prompt must never be sent
-            // before the measurement. Unverified against a live server either way.
+            // Basalt logs a cached-token count with no documented field to turn it off.
+            // Treated like Ollama: a measured prompt must never be sent before the
+            // measurement. Unverified against a live server.
             keeps_prompt_cache: true,
             supports_cache_prompt: false,
         }

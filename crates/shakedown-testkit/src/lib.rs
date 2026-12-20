@@ -1,6 +1,5 @@
 //! Test helpers. The main one is a fake OpenAI-compatible engine server whose
-//! speed, chunking and failures are set per test, so adapters and the load
-//! generator can be checked without a GPU or a model. [`FileServer`] stands in
+//! speed, chunking and failures are set per test. [`FileServer`] stands in
 //! for download hosts.
 
 mod files;

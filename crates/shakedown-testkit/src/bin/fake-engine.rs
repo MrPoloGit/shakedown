@@ -1,8 +1,6 @@
 //! Fake engine as a real process, for tests of process handling (launch,
 //! readiness, crash detection, kill). `--fault crash` exits the process.
-//!
-//! Accepts and ignores the flags shakedown passes to `llama-server`, so the
-//! llama.cpp adapter can launch it in place of the real binary.
+//! Accepts and ignores the flags shakedown passes to `llama-server`.
 
 use std::net::SocketAddr;
 use std::time::Duration;

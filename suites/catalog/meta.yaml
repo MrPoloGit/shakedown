@@ -1,30 +1,10 @@
-# Meta's meta-models org on Hugging Face (https://huggingface.co/meta-models).
-# Part of the split catalog — see ../catalog.yaml for the suites built from
-# these models.
-#
-# Muse Spark Open 816B-A42B (meta-models' third model line) is deliberately
-# NOT added here: its repo is access-gated (config.json and even README.md
-# both 401 "Access to model ... is restricted" without an authenticated,
-# approved HF account), so layers/kv_heads/head_dim can't be pinned without
-# fabricating numbers — and at 816B total / 42B active params it's far beyond
-# this Mac mini's 32GB regardless. Revisit if it's ever made public or
-# shakedown grows a gated-download flow.
+# Meta's meta-models org on Hugging Face. Muse Spark Open 816B-A42B is
+# deliberately not added: access-gated (can't verify architecture without
+# fabricating numbers), and far beyond 32GB regardless.
 models:
-  # Meta Superintelligence Labs' Muse Glimmer 1.0: a dense 30B causal LM with a
-  # perception encoder (image-text-to-text), distilled from Muse Spark.
-  # Hybrid local/global attention (52 decoder layers: [local, local, local,
-  # global] repeating, sliding_window=2048, confirmed via the HF repo's
-  # config.json `text_config.layer_types`) — same "only count the full-
-  # attention layers" approximation as loyal-6gb/qwen4-35b-a3b-f5d-* in
-  # qwen.yaml: `layers: 13` below is the 13 global-attention layers only (52 /
-  # 4), local layers keep a constant 2048-token window that doesn't grow with
-  # context.
-  #
-  # Needs llama.cpp build b10353+ (`LLM_ARCH_MUSE_GLIMMER`, merged
-  # ggml-org/llama.cpp#26841 on 10 Aug 2026) — already well below this
-  # catalog's pinned release, so the normal pinned binary handles this one.
-  # The GGUF repo also ships an mmproj (vision) and a DFlash drafter; neither
-  # is pinned here since shakedown only benchmarks text completion.
+  # Dense 30B causal LM; `layers: 13` of 52 counts only global-attention
+  # layers (local layers keep a constant window). Needs llama.cpp b10353+,
+  # below this catalog's pinned release; mmproj/drafter not pinned.
   - name: muse-glimmer-30b
     family: muse_glimmer
     params_b: 30.0
@@ -39,22 +19,9 @@ models:
         file: Muse-Glimmer-30B-KQuant-17GB-Q4_K_M.gguf
         size_bytes: 16756683904
         sha256: 4cc57c0f51040a226e5a72cc47b7613f7772950e460a665f7083de89f183f60e
-  # Meta's Muse Glimmer 1.5: same architecture as muse-glimmer-30b above (dense
-  # 30B, identical [local, local, local, global] x13 attention pattern, 2048-
-  # token sliding window), retrained for agentic/coding use with 1M+ context.
-  # `params_b: 29.6` is the model card's own total, including the ~1.8B vision
-  # encoder.
-  #
-  # CAUTION, genuinely unverified: this repo's own GETTING_STARTED.md says
-  # full 1.5 support (vision/video, plus the INT4 hybrid-precision KV cache
-  # via `--cache-type-k-swa`) needs ggml-org/llama.cpp PRs #35153/#35154,
-  # still open (not merged) as of this entry. The base architecture has been
-  # registered since muse-glimmer-30b above, and shakedown doesn't pass mmproj
-  # or those KV-cache flags (text-only, default cache precision, like every
-  # other entry in this catalog), so plain text completion may well work
-  # against the pinned release as-is — but this hasn't been run for real yet.
-  # Treat a load failure here as an open question to investigate, not a
-  # typo'd hash.
+  # Same architecture as muse-glimmer-30b. CAUTION, unverified: full 1.5
+  # support needs ggml-org/llama.cpp PRs #35153/#35154 (open, not merged);
+  # text-only may still work on the pinned release, but unconfirmed.
   - name: muse-glimmer-1-5-30b
     family: muse_glimmer
     params_b: 29.6

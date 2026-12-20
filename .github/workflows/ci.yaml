@@ -34,6 +34,7 @@ jobs:
       - run: taplo check
       - run: pipx run yamllint==1.37.1 .
       - run: pipx run sqlfluff==3.4.2 lint --dialect sqlite src/store/migrations
+      - run: python3 scripts/check_comment_length.py
 
   deny:
     runs-on: ubuntu-24.04
@@ -55,10 +56,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --workspace --locked
 
-  # Native Windows isn't a supported target yet (phase 7) — this just keeps
-  # the build itself (and the parts of the test suite that aren't inherently
-  # Unix-shaped, e.g. the fake-engine process tests that wrap it in a shell
-  # script) from silently rotting on Windows while that's being built out.
+  # Windows isn't a supported target yet (phase 7) — this just keeps the
+  # build from silently rotting on Windows while that's built out.
   build-windows:
     runs-on: windows-latest
     steps:

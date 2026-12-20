@@ -1,10 +1,5 @@
-# Alibaba's own Qwen releases only (families qwen3/qwen4) — GGUF/MLX
-# conversions by other hosts (unsloth, mlx-community, ggml-org, ...) are
-# still "official" here since the underlying model is Qwen's own; third-party
-# fine-tunes/distillations built on a Qwen base (not released by Alibaba
-# itself) belong in ../extrallms.yaml instead, e.g. loyal-6gb and the
-# qwen4-35b-a3b-f5d-* entries. Part of the split catalog — see ../catalog.yaml
-# for the suites built from these models.
+# Alibaba's own Qwen releases only; third-party fine-tunes on a Qwen base
+# (e.g. loyal-6gb, qwen4-35b-a3b-f5d-*) belong in ../extrallms.yaml instead.
 models:
   - name: qwen3-1.7b
     family: qwen3
@@ -63,10 +58,8 @@ models:
           - file: vocab.json
             size_bytes: 2776833
             sha256: ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910
-      # Qwen's own original repo: plain (unquantized) Hugging Face safetensors,
-      # the format the Max engine (and, once built, vLLM/SGLang/TensorRT-LLM/
-      # NInfer) load. Two-shard checkpoint; `model.safetensors.index.json` maps
-      # tensors to shards.
+      # Qwen's own repo: plain safetensors, the format the Max engine loads.
+      # Two-shard checkpoint; model.safetensors.index.json maps the shards.
       - format: safetensors
         quant: 16bit
         repo: Qwen/Qwen3-1.7B
@@ -293,30 +286,9 @@ models:
           - file: vocab.json
             size_bytes: 2776833
             sha256: ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910
-  # Hybrid linear/full-attention MoE (40 layers: 30 linear-attention with a
-  # constant-size recurrent state, 10 full-attention with a normal growing KV
-  # cache). layers/kv_heads/head_dim below describe only the 10 full-attention
-  # layers, since the KV-cache formula in src/models/mod.rs assumes uniform
-  # dense attention; this undercounts the small linear layers' constant state,
-  # which is negligible next to 57B params of weights.
-  #
-  # GGUF sources are ggml-org's own native imatrix quants (ggml-org is the
-  # org that added llama.cpp's qwen4_moe support, so these are the most
-  # directly supported quants available). `quant` here is an ORDINAL ranking
-  # (smallest/cheapest to largest/most faithful), not a literal bit count:
-  # Q2_K (~25.95GB) is the only one of the three that fits this machine's
-  # 26.8GB GPU limit, so it's `4bit`; Q4_K_M (~30.6GB) and Q8_0 (~45.6GB)
-  # don't fit and are kept anyway as `8bit`/`16bit`, deliberately, as
-  # over-capacity data points (same reasoning as the oversized plain 4-bit
-  # MLX quant below) — expect both to be predicted won't-fit and skipped
-  # before any download, unless the GPU memory limit is raised first
-  # (`sudo sysctl iogpu.wired_limit_mb`).
-  #
-  # The MLX source is mlx-community's "3bit-text" (3-bit, no vision tower,
-  # ~24.3GB, fits) — `quant: 4bit` there is likewise the closest enum label,
-  # not literal; mlx-community's plain 4-bit MLX quant (~32.2GB) doesn't fit
-  # and isn't listed. Real byte-exact size_bytes/sha256 below are what's
-  # actually downloaded and checked either way.
+  # Hybrid MoE: layers/kv_heads/head_dim count only the 10 full-attention
+  # layers of 40 (KV-cache formula assumes dense attention). 8bit/16bit GGUF
+  # and the MLX source are deliberately oversized, expect won't-fit.
   - name: qwen4-35b-a3b
     family: qwen4
     params_b: 57.0

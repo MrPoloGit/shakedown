@@ -1,7 +1,6 @@
 # yaml-language-server: $schema=../schemas/config.json
-# M2 MacBook Air, 16GB (Mac14,2). Same engines as the 32GB profile, but the GPU
-# can use only about 11-13GB, so models whose 4bit weights alone don't fit are
-# left out. qwen3-14b stays; the runner skips its contexts that won't fit.
+# M2 MacBook Air, 16GB: GPU can use only ~11-13GB, so models whose 4bit
+# weights alone don't fit are excluded; qwen3-14b stays, contexts that don't.
 defaults:
   engines: [mlx, llama.cpp, ollama]
   quant: 4bit

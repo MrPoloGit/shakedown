@@ -1,7 +1,6 @@
-//! JSON and HTML output for a stress-test result: a `results-stress.json`
-//! export plus a small self-contained HTML page, independent of the main
-//! multi-run report (`report::html`) since a stress run isn't a plan of
-//! independent runs — it's one escalating ladder with its own stopping logic.
+//! JSON and HTML output for a stress-test result, independent of the main
+//! report since a stress run is one escalating ladder, not a plan of
+//! independent runs.
 
 use std::path::{Path, PathBuf};
 

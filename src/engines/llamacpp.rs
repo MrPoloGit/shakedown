@@ -29,11 +29,9 @@ impl LlamaCpp {
         }
     }
 
-    /// `SHAKEDOWN_LLAMACPP_BINARY`, if set, over the pinned release build.
-    ///
-    /// Some GGUFs (e.g. ones storing weights in a rotated basis) need a
-    /// `llama-server` built from source with a model-specific patch no upstream
-    /// release ships; this lets a user build that once and point shakedown at it.
+    /// `SHAKEDOWN_LLAMACPP_BINARY`, if set, over the pinned release build —
+    /// for GGUFs needing a `llama-server` built from source with a patch no
+    /// upstream release ships.
     pub fn resolve() -> Option<LlamaCpp> {
         match std::env::var("SHAKEDOWN_LLAMACPP_BINARY") {
             Ok(path) if !path.is_empty() => Some(LlamaCpp::with_binary(path)),
@@ -113,10 +111,9 @@ impl Engine for LlamaCpp {
                 kv.as_str().to_owned(),
             ]);
         }
-        // Some quants (e.g. Qwen4-35B-A3B's per-fine-tune GGUFs) deliberately omit
-        // their per-layer embedding table to avoid repeating a multi-GB file across
-        // quants; it's downloaded separately and passed here. Kept in system RAM,
-        // not GPU memory, since it's irrelevant to the model's own compute path.
+        // Some quants deliberately omit their per-layer embedding table to avoid
+        // repeating a multi-GB file; it's downloaded separately and passed here,
+        // kept in system RAM rather than GPU memory.
         if let Some(ple) = &spec.ple_path {
             args.extend([
                 "--ple".to_owned(),

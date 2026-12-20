@@ -1,36 +1,8 @@
-# Poolside's own releases (the Laguna family). Part of the split catalog —
-# see ../catalog.yaml for the suites built from these models.
+# Poolside's own releases (the Laguna family).
 models:
-  # Poolside's Laguna XS 2.1: a 33B-total/3B-active MoE (256 routed experts +
-  # 1 shared, top-8), designed for local agentic coding. Hybrid attention: 40
-  # layers in a fixed 1:3 global:sliding-window pattern (10 global, 30 SWA,
-  # window 512) — confirmed directly from config.json's `layer_types`. Same
-  # "count only the full/global-attention layers" convention as the
-  # muse-glimmer/loyal-6gb entries elsewhere in this catalog: `layers: 10` is
-  # the 10 global layers only; the 30 SWA layers keep a constant 512-token
-  # window that doesn't grow with context, so they're excluded from the
-  # KV-cache-growth estimate. `num_attention_heads` is actually per-layer-type
-  # (48 on global layers, 64 on SWA layers per config.json's
-  # `num_attention_heads_per_layer`), but `num_key_value_heads: 8` and
-  # `head_dim: 128` are uniform across both layer types, so the KV-cache
-  # formula still applies cleanly.
-  #
-  # CAUTION — real, currently-unresolved correctness bug on this exact class
-  # of hardware: ggml-org/llama.cpp#30896 reports that on Metal (Apple
-  # Silicon), Laguna-XS-2.1-Q4_K_M generates only a repeating `<assistant>`
-  # token once the prompt ubatch reaches 32+ tokens (an F16 overflow in the
-  # MoE down-proj kernel at that batch-size threshold); `-ub 31`,
-  # `--cpu-moe`, or CPU-only avoid it. The issue was closed 2026-12-04 as
-  # stale, NOT as fixed, and this catalog's pinned llama.cpp build (b13171,
-  # 2026-12-11) is newer than the "still broken as of 2026-10-20"
-  # confirmation, so it should be assumed still present until proven
-  # otherwise on real hardware. Don't run this model's GGUF source without
-  # passing one of those workarounds.
-  #
-  # Architecture support itself is upstream (ggml-org/llama.cpp#25165, merged
-  # 2026-07-22, plus Laguna-S-2.1-specific refinements in #26233/#26232
-  # /#30331/#31147) — it's specifically this Metal batch-size bug that's
-  # open, not a missing-architecture problem.
+  # 33B-total/3B-active MoE; `layers: 10` of 40 counts only global-attention
+  # layers. CAUTION, real open bug ggml-org/llama.cpp#30896: Metal emits
+  # garbage above a 32-token ubatch; pass `-ub 31` or `--cpu-moe`.
   - name: laguna-xs-2.1
     family: laguna
     params_b: 33.0
@@ -88,33 +60,9 @@ models:
           - file: chat_template.jinja
             size_bytes: 3874
             sha256: 2d3c724b3c2e9eb71fe9ccc5423ff268a370a8bfa89e9238b6de14fe000825c8
-  # Poolside's Laguna S 2.1: a 118B-total/8B-active MoE, same family/recipe as
-  # laguna-xs-2.1 above (one shared + 256 routed experts, token-choice
-  # router, GQA, interleaved full/sliding attention), scaled up, with a
-  # 1M-token native context. 48 layers in a fixed 1:3 pattern (12 global, 36
-  # sliding, window 512) — confirmed from config.json's `layer_types`; same
-  # "full-attention layers only" convention as laguna-xs-2.1 above: `layers:
-  # 12`. kv_heads: 8, head_dim: 128, uniform across both layer types.
-  #
-  # Deliberately oversized, same reasoning as other entries in this catalog
-  # kept as over-capacity reference points (e.g. qwen4-35b-a3b's 8bit/16bit
-  # sources, qwen3-32b's Q8_0): every GGUF/MLX source below is far beyond
-  # this Mac mini's 32GB (smallest GGUF quant alone is 96GB; smallest MLX is
-  # ~71.9GB total across 14 shards) — expect every one to be predicted
-  # won't-fit and skipped before download unless run on much larger
-  # hardware. Kept anyway as a deliberate large-model data point, not a
-  # mistake.
-  #
-  # Same Metal correctness caveat as laguna-xs-2.1 above likely applies
-  # (shared architecture family, same MoE-down-proj code path per
-  # ggml-org/llama.cpp#30896) — unverified specifically for this size/quant,
-  # but don't assume it's exempt just because the filed report named
-  # XS-2.1. llama.cpp has Laguna-S-2.1-specific support merged separately
-  # (ggml-org/llama.cpp#26233, #26232), on top of the shared base
-  # architecture from #25165. Also note ggml-org/llama.cpp#27899 ("NaN
-  # logits on CUDA for specific k-quant mixes of a Laguna 118B MoE model;
-  # CPU clean") is almost certainly about this exact model — CUDA-specific,
-  # so likely irrelevant to Metal, but flagging since it's the same model.
+  # Same family as laguna-xs-2.1, scaled to 118B-total/8B-active; `layers:
+  # 12` of 48 counts only global-attention layers. Deliberately oversized
+  # (smallest quant 96GB); likely shares laguna-xs-2.1's Metal bug.
   - name: laguna-s-2.1
     family: laguna
     params_b: 118.0

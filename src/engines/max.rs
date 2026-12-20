@@ -1,15 +1,6 @@
-//! Modular's MAX inference server: run from its own pinned Python environment, CPU or
-//! NVIDIA/AMD GPU.
-//!
-//! Verified end-to-end on this Mac mini, 2026-12-17: installed `max[serve]==26.8.0` into a
-//! scratch venv via shakedown's own pinned uv, ran `max serve --model-path
-//! HuggingFaceTB/SmolLM2-135M-Instruct --devices=cpu`, and hit `/health` (200), `/v1/models`
-//! and `/v1/completions` for real — `/v1/completions`'s response included
-//! `usage.prompt_tokens_details.cached_tokens`, confirmed from the installed package's own
-//! source (`max/serve/router/openai_routes.py`) alongside `/health`, `/v1/models` and the
-//! `--no-enable-prefix-caching` flag. MAX has no Metal backend, so on this Mac — and on any
-//! Apple Silicon machine — it only ever runs on CPU; NVIDIA/AMD GPU dispatch (`--devices=gpu`)
-//! would need wiring through `NodeInfo` once this project reaches Linux GPU hardware (phase 3).
+//! Modular's MAX inference server: run from its own pinned Python
+//! environment. Verified end-to-end on this Mac mini. MAX has no Metal
+//! backend, so on Apple Silicon it only ever runs on CPU.
 
 use std::path::{Path, PathBuf};
 
@@ -80,15 +71,9 @@ impl Engine for Max {
     }
 
     fn env(&self, _spec: &LaunchSpec) -> Vec<(String, String)> {
-        // Found the hard way, running this against a real model: MAX forks a "Model
-        // Worker" subprocess via `multiprocessing.get_context("spawn")`
-        // (max/serve/pipelines/model_worker.py). That respawned child's own interpreter
-        // init fails to resolve its standard library ("Could not find platform dependent
-        // libraries <exec_prefix>", then `ModuleNotFoundError: No module named
-        // '_struct'") when launched by shakedown's spawn, even though the same binary
-        // works fine when the shell starts it directly — uv's standalone CPython build
-        // needs PYTHONHOME set explicitly for this bootstrap path. The base install's
-        // prefix is recorded in the venv's own `pyvenv.cfg` (`home = <prefix>/bin`).
+        // MAX forks a "Model Worker" subprocess via multiprocessing spawn, whose
+        // interpreter fails to resolve its stdlib unless PYTHONHOME is set
+        // explicitly; found the hard way running against a real model.
         python_home(self)
             .map(|home| vec![("PYTHONHOME".to_owned(), home)])
             .unwrap_or_default()
@@ -153,11 +138,9 @@ impl Engine for Max {
     }
 }
 
-/// `GPU ran out of memory during model execution.` is MAX's own `OOMError` message
-/// (`max/serve/_exceptions.py`), confirmed from the installed package's source. `MemoryError`
-/// and `Killed` are a best-effort addition for the CPU path this project actually runs on
-/// (Apple Silicon has no GPU MAX can use); unlike the GPU message, neither is confirmed from
-/// MAX's own source.
+/// `GPU ran out of memory during model execution.` is MAX's own `OOMError` message,
+/// confirmed from its source. `MemoryError`/`Killed` are a best-effort addition for
+/// the CPU path this project runs on; unlike the GPU message, unconfirmed.
 const OOM_MARKERS: [&str; 3] = [
     "GPU ran out of memory during model execution",
     "MemoryError",

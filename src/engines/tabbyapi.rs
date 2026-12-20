@@ -1,18 +1,6 @@
-//! TabbyAPI, the official server for ExLlamaV3 — connect-only: the user starts it
-//! themselves, shakedown only talks to it.
-//!
-//! TabbyAPI (`theroyallab/tabbyAPI`) isn't installed the way mtplx/vmlx/vllm-mlx are: its own
-//! `start.sh`/`start.bat` clones the repo and, on first run, detects the GPU and installs
-//! whichever CUDA/ROCm-matched PyTorch/ExLlamaV3 build it decides on — there's no single
-//! version shakedown can pin and hash-verify itself (a GHCR Docker image exists too, but this
-//! project has no container-based install mechanism yet). Needs an NVIDIA or AMD GPU on Linux,
-//! or NVIDIA on Windows — never macOS.
-//!
-//! TabbyAPI requires an API key by default, generated fresh per server start and printed to
-//! its console — shakedown has no way to read that and no mechanism yet to attach an
-//! `Authorization` header to requests. The user must set `disable_auth: true` in their
-//! `config.yml` for shakedown to talk to it at all (documented in the backlog item for this
-//! engine).
+//! TabbyAPI, the official ExLlamaV3 server — connect-only: its install
+//! script picks a GPU-matched build at runtime, so there's no version to
+//! pin; the user must also set `disable_auth: true`, no API key support.
 
 use std::path::Path;
 

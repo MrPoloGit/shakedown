@@ -1,9 +1,6 @@
-//! Agentic prefix-cache reuse test: sends a sequence of completions sharing
-//! a long prefix (simulating an agent's repeated system-prompt/tool-schema
-//! block) against one live engine, with its own prompt cache left on, and
-//! compares against a control sequence with no shared prefix — looking for
-//! the speedup (lower time-to-first-token, growing `cached_tokens`) that
-//! prefix-cache reuse should produce only in the shared-prefix sequence.
+//! Agentic prefix-cache reuse test: sends completions sharing a long prefix
+//! against one live engine with its cache left on, and compares against a
+//! no-shared-prefix control — looking for the speedup reuse should produce.
 
 use std::time::Duration;
 
@@ -245,13 +242,9 @@ fn mean_later_ttft(condition: &PrefixCacheCondition) -> Option<f64> {
     Some(values.iter().sum::<f64>() / values.len() as f64)
 }
 
-/// Looks at turns 2 onward (turn 1 is always a cold miss in both conditions)
-/// and decides whether the shared-prefix condition shows reuse the control
-/// doesn't. A shared-prefix turn after the first reporting at least
-/// `MIN_CACHED_TOKENS` cached tokens is direct evidence and wins outright.
-/// Otherwise the mean TTFT of shared-prefix turns 2+ must be under
-/// `TTFT_SPEEDUP_RATIO` of the control's, which is a weaker signal since
-/// load noise and warm-up can shift TTFT, so the ratio is set well below 1.
+/// Looks at turns 2 onward and decides whether the shared-prefix condition
+/// shows reuse the control doesn't: `MIN_CACHED_TOKENS` cached tokens wins
+/// outright, else mean TTFT must beat `TTFT_SPEEDUP_RATIO` of the control's.
 fn judge(
     shared_prefix: &PrefixCacheCondition,
     control: &PrefixCacheCondition,
@@ -300,9 +293,8 @@ fn judge(
 }
 
 /// Launches the engine, runs both conditions, tears it down, and judges the
-/// result. The only way this returns `Err` is if launching the engine itself
-/// fails — individual request failures during either condition are recorded
-/// per-turn in the result instead.
+/// result. Only returns `Err` if launching itself fails; per-turn request
+/// failures are recorded in the result instead.
 pub async fn run_prefix_cache_test(
     runner: &mut Runner<'_>,
     config: &PrefixCacheConfig,

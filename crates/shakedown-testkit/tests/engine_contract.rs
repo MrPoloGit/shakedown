@@ -1,7 +1,6 @@
-//! Engine adapter contract, against the fake engine as a real process: the
-//! llama.cpp adapter launches it with llama-server's flags, waits for
-//! readiness, drives the load generator, classifies crashes, OOM and hangs,
-//! and stops it with nothing left behind.
+//! Engine adapter contract, against the fake engine as a real process:
+//! launch, readiness, the load generator, crash/OOM/hang classification,
+//! and clean stop with nothing left behind.
 #![cfg(unix)]
 // Test helpers panic on purpose: a panic is the failure report.
 #![allow(clippy::unwrap_used, clippy::expect_used)]

@@ -253,7 +253,7 @@
           "const": "freetoken"
         },
         {
-          "description": "Magnitude, an SSD-streaming server (GPU/RAM/SSD tiered MoE experts), on\nmacOS/Linux/Windows. Connect-only: a self-updating, single-instance-per-account\nbackground service driven by its own CLI (`magnitude models pull/load/context`),\nnot a flags-launched binary shakedown can own the lifecycle of.",
+          "description": "Magnitude, an SSD-streaming server (GPU/RAM/SSD tiered MoE experts).\nConnect-only: a self-updating background service driven by its own\nCLI, not a flags-launched binary shakedown can own the lifecycle of.",
           "type": "string",
           "const": "magnitude"
         }

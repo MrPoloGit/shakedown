@@ -1,11 +1,6 @@
-//! FreeToken's `ft serve` — connect-only: the user starts it themselves, shakedown only
-//! talks to it.
-//!
-//! FreeToken (`FlashML-org/FreeToken`) is genuinely pip-installable with pinned wheels and
-//! published sha256 digests (`uv pip install "freetoken[accel]"`), but PyPI ships only
-//! `manylinux_2_27_x86_64` wheels for CUDA 13 — no macOS/Metal build and no CPU-only mode
-//! are documented. There's no way to install or run it on this Mac. Connect-only until this
-//! project reaches NVIDIA Linux hardware (phase 3), same practical reasoning as LMDeploy.
+//! FreeToken's `ft serve` — connect-only: PyPI ships only CUDA-Linux wheels,
+//! no macOS/Metal build, so there's no way to install or run it here. The
+//! user starts it themselves; shakedown only talks to it over HTTP.
 
 use std::path::Path;
 

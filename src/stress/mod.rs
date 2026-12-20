@@ -1,7 +1,6 @@
-//! Burst/concurrency stress test: holds engine, model, quant and context fixed,
-//! escalates concurrency geometrically, and stops at the first hard failure or
-//! once per-request throughput degrades too far below the concurrency=1
-//! baseline for it to be worth going further.
+//! Burst/concurrency stress test: escalates concurrency geometrically, and
+//! stops at the first hard failure or once per-request throughput degrades
+//! too far below the concurrency=1 baseline.
 
 use serde::{Deserialize, Serialize};
 
@@ -100,10 +99,8 @@ pub struct StressResult {
 }
 
 /// Builds the full candidate ladder of run specs for `config`, in ascending
-/// concurrency order. Callers save these into a plan (e.g. via
-/// `Store::save_plan`) before driving them one at a time with `run_stress`,
-/// so interrupted stress runs get cleaned up the same way any other
-/// interrupted run does.
+/// concurrency order. Callers save these into a plan before driving them
+/// with `run_stress`, so interrupted runs get cleaned up like any other.
 pub fn build_ladder_specs(config: &StressConfig) -> Vec<RunSpec> {
     CONCURRENCY_LADDER
         .iter()

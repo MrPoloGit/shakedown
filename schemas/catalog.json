@@ -148,7 +148,7 @@
       "type": "object",
       "properties": {
         "companion": {
-          "description": "A file from a different repo this source also needs — e.g. llama.cpp's\n`--ple` per-layer embedding table, which some quants omit from every\ndownload to avoid repeating a multi-GB file across quants. `None` for\nevery source that's fully self-contained.",
+          "description": "A file from a different repo this source also needs, e.g. llama.cpp's\n`--ple` table some quants omit to avoid repeating it. `None` if\nself-contained.",
           "anyOf": [
             {
               "$ref": "#/$defs/Companion"

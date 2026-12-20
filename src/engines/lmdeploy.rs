@@ -1,12 +1,6 @@
-//! LMDeploy's `api_server` — connect-only: the user starts it themselves, shakedown only
-//! talks to it.
-//!
-//! LMDeploy (`InternLM/lmdeploy`) is genuinely pip-installable with pinned wheels
-//! (`pip install lmdeploy`, CUDA 12.8 prebuilt), but PyPI ships no macOS wheel at all — only
-//! `manylinux` and `win_amd64` — so there's no way to install it, or even verify its exact
-//! `api_server` flags against a real package, on this Mac. Connect-only until this project
-//! reaches NVIDIA Linux/Windows hardware (phase 3), same practical reasoning as oMLX/Basalt
-//! even though LMDeploy's own install story is better pinned than either of those.
+//! LMDeploy's `api_server` — connect-only: PyPI ships no macOS wheel, so
+//! there's no way to install or verify it here. The user starts it
+//! themselves; shakedown only talks to it over HTTP.
 
 use std::path::Path;
 

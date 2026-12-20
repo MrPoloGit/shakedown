@@ -113,16 +113,12 @@ pub struct LaunchSpec {
     pub log_dir: PathBuf,
     /// SHA-256 of the model's main file; engines that import models name them by it.
     pub model_sha256: String,
-    /// Override for the KV-cache quantization, when the engine exposes one.
-    /// `None` uses the engine's own default. Only read by engines that
-    /// document a flag for it (today, just llama.cpp's `--cache-type-k`/
-    /// `--cache-type-v`); every other engine ignores it.
+    /// Override for the KV-cache quantization. `None` uses the engine's
+    /// default; only llama.cpp's `--cache-type-k`/`-v` read it today.
     pub kv_cache_type: Option<KvCacheType>,
-    /// Local path to a model's companion file (e.g. a `--ple` per-layer embedding
-    /// table the model's own weights deliberately omit), when the catalog source
-    /// has one. `None` for every model that doesn't need one. Only read by engines
-    /// that document a flag for it (today, just llama.cpp's `--ple`/`-ot`); every
-    /// other engine ignores it.
+    /// Local path to a model's companion file (e.g. a `--ple` embedding
+    /// table), when the catalog source has one. Only llama.cpp's
+    /// `--ple`/`-ot` read it today.
     pub ple_path: Option<PathBuf>,
 }
 
@@ -180,10 +176,9 @@ pub enum Protocol {
     /// Ollama's `POST /api/generate` in raw mode, with one JSON object per line.
     /// Its OpenAI endpoint wraps prompts in the model's chat template.
     OllamaGenerate,
-    /// Magnitude's `POST /inference/v1/chat/completions`: no raw/completions endpoint
-    /// is documented, so unlike every other protocol here the prompt goes in as a
-    /// single chat message and the engine's chat template wraps it — measured prompt
-    /// token counts include that wrapper, not just the catalog prompt text.
+    /// Magnitude's `POST /inference/v1/chat/completions`: no raw endpoint is
+    /// documented, so unlike every other protocol here the prompt goes in as
+    /// a chat message and the chat template wraps it.
     MagnitudeChat,
 }
 
@@ -205,10 +200,9 @@ pub struct Endpoint {
     /// The engine keeps prompts between requests and can't be told not to, so a
     /// measured prompt must never be sent before the measurement itself.
     pub keeps_prompt_cache: bool,
-    /// The engine accepts llama.cpp's own `cache_prompt` request field. Not part of
-    /// the real OpenAI API; every other OpenAI-compatible engine here has so far
-    /// silently ignored it, until MAX's strict request schema rejected it outright
-    /// with a 400. False for every engine except llama.cpp.
+    /// The engine accepts llama.cpp's own `cache_prompt` request field. Not
+    /// real OpenAI API; MAX's strict schema rejects it with a 400. False for
+    /// every engine except llama.cpp.
     pub supports_cache_prompt: bool,
 }
 

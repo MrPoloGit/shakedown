@@ -1,26 +1,6 @@
-//! Export in llama-benchy's JSON report shape (github.com/eugr/llama-benchy), so
-//! its field names and metric definitions line up for comparison with forum
-//! results. One `BenchmarkReport` object per finished run; llama-benchy's own
-//! CLI only ever benchmarks one model, so a multi-run plan exports a JSON array
-//! of these, each independently valid against its schema.
-//!
-//! What doesn't map:
-//! - **`ttfr`/`est_ppt`** (raw first byte, latency-adjusted prompt time) are
-//!   left out. llama-benchy measures them by probing idle latency separately;
-//!   shakedown doesn't, so `e2e_ttft` (time to first *content* token, which
-//!   shakedown does measure as `ttft_p50`) is the only timing field filled in.
-//! - **`peak_throughput`**: llama-benchy's sliding 1-second-window peak. shakedown
-//!   doesn't keep a per-second timeseries, so this is left out rather than guessed.
-//! - **`values`** (every raw per-repeat sample): shakedown keeps only the mean and
-//!   relative spread per workload, not each repeat's value, so this is always `[]`.
-//!   `mean` and `std` are real measurements either way.
-//! - **`pp_throughput`/`pp_req_throughput`**: shakedown measures prompt speed once
-//!   per request, not separately as a "total across concurrency" figure, so both
-//!   fields carry the same (per-request) value.
-//! - **`tg_throughput`** (decode speed, total across concurrency) is `concurrency ×
-//!   tg_req_throughput`, not shakedown's own `total_tokens_per_s`: that field divides
-//!   by the whole request's wall time (prefill included), which badly undercounts
-//!   decode throughput whenever the prompt is long and the reply is short.
+//! Export in llama-benchy's JSON report shape, one `BenchmarkReport` per
+//! finished run. See docs/MEASUREMENT.md's "Exporting as llama-benchy" for
+//! what doesn't map cleanly.
 
 use serde::Serialize;
 

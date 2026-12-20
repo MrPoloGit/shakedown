@@ -1,7 +1,6 @@
-//! JSON and HTML output for a sweep result: a `results-sweep.json` export plus
-//! a small self-contained HTML page, independent of the main multi-run report
-//! (`report::html`) since a sweep isn't a plan of independent runs — it's two
-//! one-dimensional sweeps sharing a fixed engine, model, context and concurrency.
+//! JSON and HTML output for a sweep result, independent of the main report
+//! since a sweep is two one-dimensional sweeps sharing a fixed engine and
+//! model, not a plan of independent runs.
 
 use std::path::{Path, PathBuf};
 

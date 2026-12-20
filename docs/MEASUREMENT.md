@@ -58,6 +58,24 @@ Three different situations, by what the engine offers:
 2. **No `/tokenize`, no cache to worry about (MLX):** same idea, but the "ask the engine" step is a one-token completion read from `usage.prompt_tokens` instead of a dedicated endpoint; the resulting ratio is cached per workload size so it isn't re-learned every repeat.
 3. **No `/tokenize`, and a cache that can't be disabled (Ollama):** the ratio comes from a *different* seed's sample text, so the real prompt is sized without ever being sent to the server until it's the one actually being measured.
 
+## Exporting as llama-benchy (`src/report/llama_benchy.rs`)
+
+`shakedown report --format llama-benchy` writes one `BenchmarkReport` JSON object
+per finished run in [llama-benchy](https://github.com/eugr/llama-benchy)'s own
+shape, for comparison with forum results. What doesn't map cleanly:
+
+- **`ttfr`/`est_ppt`**: llama-benchy probes idle latency separately to compute
+  these; shakedown doesn't, so only `e2e_ttft` (shakedown's `ttft_p50`) is filled in.
+- **`peak_throughput`**: llama-benchy's sliding 1-second-window peak. shakedown
+  doesn't keep a per-second timeseries, so this is left out rather than guessed.
+- **`values`** (every raw per-repeat sample): always `[]` — shakedown keeps only
+  the mean and spread per workload, not each repeat. `mean`/`std` are real.
+- **`pp_throughput`/`pp_req_throughput`**: shakedown measures prompt speed once
+  per request, not separately as a concurrency total, so both carry the same value.
+- **`tg_throughput`**: `concurrency × tg_req_throughput`, not shakedown's own
+  `total_tokens_per_s` (that field includes prefill time, undercounting decode
+  whenever the prompt is long and the reply short).
+
 ## What this means when comparing against another tool
 
 Before trusting a speed gap between shakedown and something else as a real difference in engine or hardware performance, check first whether the two tools are measuring the same thing: same endpoint (HTTP server vs. in-process call), same point of measurement (client-observed vs. engine-self-reported), same prompt shape (raw vs. chat-templated, cached vs. not). The LocalBench comparison in `docs/PHASE2-REPORT.md` is a concrete example where all three differences were present at once for MLX, and the gap it produced (30%+) was fully explained by them — not by MLX actually running faster.

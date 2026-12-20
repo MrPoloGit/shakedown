@@ -93,10 +93,9 @@ impl StreamResult {
     }
 }
 
-/// Request body: raw completion (no chat template, so prompt length is exact)
-/// and fixed length (`ignore_eos`). `cache_prompt` is false for every normal
-/// measurement, so repeats are comparable; the prefix-cache test is the one
-/// caller that sets it true, to observe the engine's own cache behavior.
+/// Request body: raw completion, fixed length (`ignore_eos`). `cache_prompt`
+/// is false for every normal measurement, so repeats are comparable; the
+/// prefix-cache test sets it true to observe the engine's own cache.
 pub fn body(endpoint: &Endpoint, request: &Request, cache_prompt: bool) -> Value {
     let mut body = match endpoint.protocol {
         Protocol::OpenAi => {
@@ -150,10 +149,9 @@ fn completions_path(endpoint: &Endpoint) -> &'static str {
     }
 }
 
-/// Sends one request and collects chunk timings. `stall` bounds the wait for
-/// each chunk, including the first. Always asks the engine not to use its
-/// prompt cache, so repeats are comparable; see `stream_once_with_cache` for
-/// the one caller (the prefix-cache test) that needs the cache left on.
+/// Sends one request and collects chunk timings. `stall` bounds the wait
+/// for each chunk. Always asks the engine not to cache the prompt; see
+/// `stream_once_with_cache` for the prefix-cache test that needs it on.
 pub async fn stream_once(
     client: &reqwest::Client,
     endpoint: &Endpoint,

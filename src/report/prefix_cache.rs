@@ -1,7 +1,6 @@
-//! JSON and HTML output for a prefix-cache test: a `results-prefix-cache.json`
-//! export plus a small self-contained HTML page with the verdict up top and
-//! one table per condition, independent of the main multi-run report since
-//! this test runs no tracked plan.
+//! JSON and HTML output for a prefix-cache test: a self-contained HTML page
+//! with the verdict up top, independent of the main report since this test
+//! runs no tracked plan.
 
 use std::path::{Path, PathBuf};
 

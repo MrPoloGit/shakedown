@@ -1,16 +1,6 @@
-//! Magnitude's `magnitude serve` — connect-only: the user starts it themselves and
-//! loads a model via its own CLI, shakedown only talks to the running service.
-//!
-//! Magnitude (`magnitudedev/magnitude`) is an SSD-streaming server: it tiers a GGUF
-//! model's weights/experts across GPU VRAM, system RAM, and NVMe. Unlike every other
-//! engine here it isn't a flags-launched binary — `magnitude serve` takes no
-//! `--model`/`--port`/`--context` flags at all, runs as a self-updating,
-//! single-instance-per-account background service, and models are pulled/loaded/
-//! configured against that running service with separate CLI subcommands
-//! (`magnitude models pull/load/context`) that have no documented HTTP equivalent.
-//! That's too stateful and too far from shakedown's "own the install, own the
-//! process" shape to drive automatically; connect-only sidesteps it entirely, same
-//! reasoning as LM Studio/oMLX.
+//! Magnitude's `magnitude serve` — connect-only: a self-updating background
+//! service with no `--model`/`--port` flags, driven by its own CLI. The
+//! user starts and loads it; shakedown only talks to the running service.
 
 use std::path::Path;
 
@@ -83,12 +73,9 @@ impl Engine for Magnitude {
             // caveat as every other connect-only engine's health check here.
             health_path: "/health".to_owned(),
             tokenize_path: None,
-            // Reasoning-capable models here default to high-effort reasoning, which
-            // can burn through a whole short generation-heavy budget as
-            // `reasoning_content` and never reach `content` at all (confirmed
-            // against a live Inkling-2-Mini instance). Off by default, like every
-            // other engine's measurement here, so generation tok/s reflects actual
-            // answer tokens, not hidden reasoning tokens.
+            // Reasoning-capable models default to high-effort reasoning, which can
+            // burn a whole short generation budget as `reasoning_content` and never
+            // reach `content` (confirmed live). Off here: tok/s means answer tokens.
             extra_body: Some(serde_json::json!({"reasoning_effort": "none"})),
             keeps_prompt_cache: false,
             supports_cache_prompt: false,

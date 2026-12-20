@@ -1,29 +1,8 @@
-# Recursive Superintelligence, Inc.'s (RecursiveSI) own releases. Part of the
-# split catalog — see ../catalog.yaml for the suites built from these models.
+# Recursive Superintelligence, Inc.'s (RecursiveSI) own releases.
 models:
-  # Recursive's (RecursiveSI) Flint 1.1: MoE coding-agent model. 49 total
-  # layers (2 dense + 47 MoE, 256 routed experts + 1 shared expert, 6 routed
-  # experts active per token), but only 14 of those 49 are full-attention —
-  # the other 35 are 513-token sliding-window layers with a constant-size KV
-  # cache (confirmed via config.json's `layer_types`, which also shows RoPE
-  # is applied only on the sliding layers; the full-attention layers use no
-  # positional encoding at all, per the model's own README). Same "count only
-  # the full-attention layers" approximation already used for
-  # muse-glimmer-30b/muse-glimmer-1-5-30b (../meta.yaml) and loyal-6gb
-  # (../extrallms.yaml): `layers: 14` below, not 49.
-  #
-  # `params_b`/`active_params_b` are the vendor's own stated figures (39.8B
-  # total, ~2.5B active per token including the output head). Superseded
-  # `flint` (v1.0) deliberately NOT added: identical architecture, strictly
-  # worse benchmarks, would just be a duplicate entry.
-  #
-  # GGUF source is ggml-org's own conversion (ggml-org is the org that merged
-  # Flint support into llama.cpp, same pattern as this catalog's other
-  # ggml-org-converted MoE entries). Needs llama.cpp with Flint support
-  # (ggml-org/llama.cpp#30928, merged 2026-10-21) — already well below this
-  # catalog's pinned b13171 (published 2026-12-11), so the normal pinned
-  # binary handles this one, no override needed. Text-only source per the
-  # GGUF repo's own README: no mmproj/MTP/DFlash sidecar to pin.
+  # MoE coding-agent model; `layers: 14` of 49 counts only full-attention
+  # layers (the rest are constant-state sliding-window). Flint llama.cpp
+  # support predates the pin. Superseded `flint` v1.0 deliberately not added.
   - name: flint-v1-1
     family: flint
     params_b: 39.8
@@ -53,10 +32,8 @@ models:
         file: Flint-v1.1-BF16.gguf
         size_bytes: 79625761760
         sha256: 7ea762d094786dd822bb331e3904a487cdb09f850f70b5a7358e300ee9a8fec3
-      # RecursiveSI's own MLX int4 conversion (their repo, not a third
-      # party's) — 5 safetensors shards, zero-indexed by the vendor
-      # (model-00000..00004, unlike most other repos' 1-indexed "...-of-N"
-      # naming).
+      # RecursiveSI's own MLX conversion; 5 shards, zero-indexed by the
+      # vendor (model-00000..00004), unlike most repos' 1-indexed naming.
       - format: mlx
         quant: 4bit
         repo: RecursiveSI/flint-v1.1-int4

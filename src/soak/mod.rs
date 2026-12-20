@@ -1,7 +1,6 @@
-//! Soak/endurance test: holds engine, model, quant, context and concurrency
-//! fixed, and repeats the same measurement until a budget (iterations or
-//! duration) runs out, watching for a failure or for memory growing too far
-//! past the first iteration's peak — a likely leak signal.
+//! Soak/endurance test: repeats the same measurement until a budget runs
+//! out, watching for a failure or memory growing too far past the first
+//! iteration's peak — a likely leak signal.
 
 use std::time::{Duration, Instant};
 
@@ -124,9 +123,8 @@ pub fn build_spec(config: &SoakConfig) -> RunSpec {
 }
 
 /// Returns `MemoryGrowthDetected` when `latest_bytes` has grown to at least
-/// `MEMORY_GROWTH_THRESHOLD` times `first_bytes`, once enough iterations have
-/// run for the comparison to mean anything. `at_iteration` is the 1-based
-/// number of the iteration that produced `latest_bytes`.
+/// `MEMORY_GROWTH_THRESHOLD` times `first_bytes`. `at_iteration` is the
+/// 1-based iteration number that produced `latest_bytes`.
 pub fn detect_memory_growth(
     first_bytes: u64,
     latest_bytes: u64,

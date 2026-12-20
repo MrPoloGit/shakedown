@@ -1,8 +1,6 @@
-//! The runner end to end with the fake engine and a tiny catalogue served
-//! locally: a plan left mid-way by a killed shakedown (runs in every active
-//! state, some with their engine still alive, one failed before cleanup and one
-//! not started) is cleaned up and finished. macOS only, as memory telemetry
-//! reads `vm_stat`.
+//! The runner end to end with the fake engine: a plan left mid-way by a
+//! killed shakedown is cleaned up and finished. macOS only, as memory
+//! telemetry reads `vm_stat`.
 #![cfg(target_os = "macos")]
 // Test helpers panic on purpose: a panic is the failure report.
 #![allow(clippy::unwrap_used, clippy::expect_used)]

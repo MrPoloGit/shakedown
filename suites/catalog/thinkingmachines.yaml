@@ -1,31 +1,8 @@
-# Thinking Machines Lab models. Part of the split catalog — see ../catalog.yaml
-# for the suites built from these models.
+# Thinking Machines Lab models.
 models:
-  # Thinking Machines Lab's Inkling 2 Mini. New "inkling2" family: a looped MoE
-  # (GGUF arch `inkling2_loop`, confirmed directly from the header) — 24 declared
-  # blocks, but layers 6-18 run 3 times each with shared weights
-  # (`inkling2_loop.loop.start/end/count`), and 20 of the 24 are 1024-token
-  # sliding-window (local) attention rather than full attention
-  # (`inkling2_loop.attention.sliding_window_pattern`). `layers: 4` below counts
-  # only the global/full-attention layer slots, same undercounting approximation
-  # as qwen4-35b-a3b-f5d-*/loyal-6gb above for their SSM/local layers — two of
-  # these four also sit inside the 3x loop, which may undercount their real KV
-  # growth further; treat the KV-cache estimate for this model as rougher than
-  # most entries here. `active_params_b` is the vendor's "effective active"
-  # figure (3.4B per pass x3 loop passes ~= 5.4B), not a single-pass count, to
-  # better match what `active_params()` is used for (compute per generated
-  # token).
-  #
-  # Also a multimodal (text+vision) model — the GGUF repo ships matching
-  # `mmproj-*` vision-projector files, not pinned here since shakedown only
-  # benchmarks text completion and llama-server loads the text GGUF fine without
-  # one. Needs real llama.cpp arch support for `inkling2_loop`: confirmed
-  # present since before this catalog's pinned release (added upstream
-  # 2026-11-14, well before the pinned b13171), so the normal pinned binary
-  # handles this one, unlike loyal-6gb above. Per the model card, Apple Silicon
-  # needs 32GB+ memory; only the smallest (IQ4_NL, ~17.6GB) is expected to fit
-  # this Mac mini's GPU memory limit, Q8_0/BF16 should be predicted won't-fit
-  # and skipped.
+  # Looped MoE (`inkling2_loop`): `layers: 4` counts only the global-attention
+  # slots of 24, so the KV-cache estimate is rougher than most entries here.
+  # llama.cpp arch support predates the pinned release; only IQ4_NL fits.
   - name: inkling-2-mini
     family: inkling2
     params_b: 26.4

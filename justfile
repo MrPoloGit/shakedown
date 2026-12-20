@@ -12,6 +12,7 @@ lint:
     taplo check
     taplo fmt --check
     yamllint .
+    python3 scripts/check_comment_length.py
 
 test:
     cargo test --workspace

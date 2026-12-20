@@ -71,10 +71,9 @@ pub enum EngineKind {
     /// Linux. Connect-only: PyPI ships no macOS wheel to install and verify here.
     #[serde(rename = "freetoken")]
     FreeToken,
-    /// Magnitude, an SSD-streaming server (GPU/RAM/SSD tiered MoE experts), on
-    /// macOS/Linux/Windows. Connect-only: a self-updating, single-instance-per-account
-    /// background service driven by its own CLI (`magnitude models pull/load/context`),
-    /// not a flags-launched binary shakedown can own the lifecycle of.
+    /// Magnitude, an SSD-streaming server (GPU/RAM/SSD tiered MoE experts).
+    /// Connect-only: a self-updating background service driven by its own
+    /// CLI, not a flags-launched binary shakedown can own the lifecycle of.
     #[serde(rename = "magnitude")]
     Magnitude,
 }

@@ -13,10 +13,8 @@ use thiserror::Error;
 /// Suites only; models live in the per-company files below.
 const SUITES_YAML: &str = include_str!("../../suites/catalog.yaml");
 
-/// One file per company/org, each a `models:` list in the same shape as
-/// `ModelEntry`, plus `extrallms.yaml` for third-party fine-tunes that aren't
-/// an official release of any company's own file. Add a new company by
-/// creating a file here and adding it to this list — see `docs/USAGE.md`'s
+/// One file per company/org, same `models:` shape as `ModelEntry`, plus
+/// `extrallms.yaml` for releases that aren't official. See `docs/USAGE.md`'s
 /// "Adding a model to the catalog".
 const MODEL_FILES: &[&str] = &[
     include_str!("../../suites/catalog/qwen.yaml"),
@@ -137,10 +135,9 @@ pub struct ModelSource {
     /// The rest of the files when the model is a directory, in download order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra_files: Vec<SourceFile>,
-    /// A file from a different repo this source also needs — e.g. llama.cpp's
-    /// `--ple` per-layer embedding table, which some quants omit from every
-    /// download to avoid repeating a multi-GB file across quants. `None` for
-    /// every source that's fully self-contained.
+    /// A file from a different repo this source also needs, e.g. llama.cpp's
+    /// `--ple` table some quants omit to avoid repeating it. `None` if
+    /// self-contained.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companion: Option<Companion>,
 }
@@ -163,10 +160,9 @@ pub struct Companion {
 }
 
 impl Companion {
-    /// A single-file `ModelSource` for this companion, so it can reuse the same
-    /// download/cache machinery as any other file. `format`/`quant` are never
-    /// read for that purpose — they only matter for the source a companion
-    /// belongs to.
+    /// A single-file `ModelSource` for this companion, reusing the same
+    /// download/cache machinery. `format`/`quant` are never read here; they
+    /// only matter for the source a companion belongs to.
     pub(crate) fn as_source(&self) -> ModelSource {
         ModelSource {
             format: ModelFormat::Gguf,
