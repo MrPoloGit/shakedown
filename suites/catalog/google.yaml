@@ -1,0 +1,3 @@
+# No Google models yet — placeholder so the split catalog has one file per
+# company. Add entries here the same way as suites/catalog/meta.yaml.
+models: []

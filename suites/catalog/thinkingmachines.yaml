@@ -1,0 +1,57 @@
+# Thinking Machines Lab models. Part of the split catalog — see ../catalog.yaml
+# for the suites built from these models.
+models:
+  # Thinking Machines Lab's Inkling 2 Mini. New "inkling2" family: a looped MoE
+  # (GGUF arch `inkling2_loop`, confirmed directly from the header) — 24 declared
+  # blocks, but layers 6-18 run 3 times each with shared weights
+  # (`inkling2_loop.loop.start/end/count`), and 20 of the 24 are 1024-token
+  # sliding-window (local) attention rather than full attention
+  # (`inkling2_loop.attention.sliding_window_pattern`). `layers: 4` below counts
+  # only the global/full-attention layer slots, same undercounting approximation
+  # as qwen4-35b-a3b-f5d-*/loyal-6gb above for their SSM/local layers — two of
+  # these four also sit inside the 3x loop, which may undercount their real KV
+  # growth further; treat the KV-cache estimate for this model as rougher than
+  # most entries here. `active_params_b` is the vendor's "effective active"
+  # figure (3.4B per pass x3 loop passes ~= 5.4B), not a single-pass count, to
+  # better match what `active_params()` is used for (compute per generated
+  # token).
+  #
+  # Also a multimodal (text+vision) model — the GGUF repo ships matching
+  # `mmproj-*` vision-projector files, not pinned here since shakedown only
+  # benchmarks text completion and llama-server loads the text GGUF fine without
+  # one. Needs real llama.cpp arch support for `inkling2_loop`: confirmed
+  # present since before this catalog's pinned release (added upstream
+  # 2026-11-14, well before the pinned b13171), so the normal pinned binary
+  # handles this one, unlike loyal-6gb above. Per the model card, Apple Silicon
+  # needs 32GB+ memory; only the smallest (IQ4_NL, ~17.6GB) is expected to fit
+  # this Mac mini's GPU memory limit, Q8_0/BF16 should be predicted won't-fit
+  # and skipped.
+  - name: inkling-2-mini
+    family: inkling2
+    params_b: 26.4
+    active_params_b: 5.4
+    layers: 4
+    kv_heads: 8
+    head_dim: 128
+    sources:
+      - format: gguf
+        quant: 4bit
+        repo: ggml-org/Inkling-2-Mini-GGUF
+        revision: 0bdc580634ceac4c4d921f452777bf44228de9af
+        file: Inkling-2-Mini-IQ4_NL.gguf
+        size_bytes: 17627940768
+        sha256: cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4
+      - format: gguf
+        quant: 8bit
+        repo: ggml-org/Inkling-2-Mini-GGUF
+        revision: 0bdc580634ceac4c4d921f452777bf44228de9af
+        file: Inkling-2-Mini-Q8_0.gguf
+        size_bytes: 27820099264
+        sha256: d57542f8aea5d7639beba5fc4ae7f584754916f63ac5d5a69328c27f652f45da
+      - format: gguf
+        quant: 16bit
+        repo: ggml-org/Inkling-2-Mini-GGUF
+        revision: 0bdc580634ceac4c4d921f452777bf44228de9af
+        file: Inkling-2-Mini-BF16.gguf
+        size_bytes: 52226509504
+        sha256: 7074c9762e6769a608c7b23960a7fd2444880b1174a3910149749f6d01389aec

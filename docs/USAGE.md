@@ -23,9 +23,11 @@ outside it.
 
 ## The core idea
 
-1. **A catalog** (`suites/catalog.yaml`) lists logical models (`qwen3-8b`,
+1. **A catalog** (`suites/catalog/*.yaml`, one file per company — `qwen.yaml`,
+   `meta.yaml`, `openai.yaml`, ...) lists logical models (`qwen3-8b`,
    `gpt-oss-20b`, ...) and, for each, the exact pinned file(s) for every
-   format/quantization it has a source for.
+   format/quantization it has a source for. `suites/catalog.yaml` itself only
+   holds the named suites built from those models.
 2. **A config** picks which models, engines, quantizations, context lengths
    and concurrency levels to test, and how to combine them into a list of
    runs (the "plan").
@@ -196,12 +198,21 @@ that binary as-is. Unset it to go back to the pinned release.
 
 ## Adding a model to the catalog
 
-Models are hash-pinned in `suites/catalog.yaml` — no live "point at a repo
-and go," since every download is verified against an exact size and SHA-256
-before use.
+Models are hash-pinned in `suites/catalog/<company>.yaml` — no live "point at
+a repo and go," since every download is verified against an exact size and
+SHA-256 before use.
 
-1. **Add the model entry** (architecture metadata, used for KV-cache size
-   estimates):
+1. **Find or create the right file** in `suites/catalog/`: the company's own
+   file (e.g. `qwen.yaml`, `meta.yaml`; create a new one for a company that
+   isn't there yet, same `models:` shape as the others) if the model is an
+   official release of that company — a GGUF/MLX conversion hosted by someone
+   else (unsloth, mlx-community, ggml-org, ...) still counts as official,
+   since the underlying model is the company's own. Otherwise, for a
+   third-party fine-tune or distillation not released by the company whose
+   base model it builds on, use `suites/catalog/extrallms.yaml` instead (see
+   `loyal-6gb` and the `qwen4-35b-a3b-f5d-*` entries there for examples).
+   Then **add the model entry** (architecture metadata, used for KV-cache
+   size estimates):
    ```yaml
    - name: my-model-7b
      family: my-model

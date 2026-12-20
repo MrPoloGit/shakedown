@@ -10,7 +10,38 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-const BUILTIN_CATALOG: &str = include_str!("../../suites/catalog.yaml");
+/// Suites only; models live in the per-company files below.
+const SUITES_YAML: &str = include_str!("../../suites/catalog.yaml");
+
+/// One file per company/org, each a `models:` list in the same shape as
+/// `ModelEntry`, plus `extrallms.yaml` for third-party fine-tunes that aren't
+/// an official release of any company's own file. Add a new company by
+/// creating a file here and adding it to this list — see `docs/USAGE.md`'s
+/// "Adding a model to the catalog".
+const MODEL_FILES: &[&str] = &[
+    include_str!("../../suites/catalog/qwen.yaml"),
+    include_str!("../../suites/catalog/meta.yaml"),
+    include_str!("../../suites/catalog/google.yaml"),
+    include_str!("../../suites/catalog/openai.yaml"),
+    include_str!("../../suites/catalog/thinkingmachines.yaml"),
+    include_str!("../../suites/catalog/extrallms.yaml"),
+];
+
+/// One per-company catalog file: just the `models:` list, no `suites:`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModelsFile {
+    #[serde(default)]
+    models: Vec<ModelEntry>,
+}
+
+/// The top-level `suites/catalog.yaml`: just the `suites:` list.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SuitesFile {
+    #[serde(default)]
+    suites: Vec<Suite>,
+}
 
 /// Prefix that marks a suite reference in a model list, e.g. `suite/quick`.
 pub const SUITE_PREFIX: &str = "suite/";
@@ -237,9 +268,20 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    /// The catalogue shipped in `suites/catalog.yaml`.
+    /// The catalogue shipped in `suites/catalog.yaml` and `suites/catalog/*.yaml`.
     pub fn builtin() -> Result<Self, ModelsError> {
-        Catalog::from_yaml(BUILTIN_CATALOG)
+        let mut models = Vec::new();
+        for text in MODEL_FILES {
+            let file: ModelsFile = serde_yaml_ng::from_str(text)?;
+            models.extend(file.models);
+        }
+        let suites_file: SuitesFile = serde_yaml_ng::from_str(SUITES_YAML)?;
+        let catalog = Catalog {
+            models,
+            suites: suites_file.suites,
+        };
+        catalog.validate()?;
+        Ok(catalog)
     }
 
     /// Parses and validates a catalogue.
