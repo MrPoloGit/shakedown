@@ -455,3 +455,94 @@ completions path (kept on the conservative `keeps_prompt_cache: true` side); and
 out-of-memory/swap wording from its logs — `engine-stdout.log`/`engine-stderr.log` were empty in
 every run so far, because the detached server doesn't inherit the launching process's stdio at all,
 so shakedown never actually captures anything from it today.
+
+## Desktop-app and alternative-serving engines (researched 2026-12-21, user-requested)
+
+A follow-up pass through names that came up as plausible candidates but had never actually been
+looked into — everything here was verified against the real GitHub API (repo status, stars,
+license, push dates), real release/PyPI asset listings, and real README/doc content, not
+remembered or assumed. None of these have an adapter; this is purely "what's actually there."
+
+- **KTransformers** (`kvcache-ai/ktransformers`) — real and active: 19.8k stars, Apache-2.0,
+  latest release v0.7.2. CPU/GPU hybrid inference for large MoE models (hot experts on GPU, cold
+  experts on CPU), with its own `kt-kernel` CPU library (AMX INT4/INT8 on Intel, an AVX2-only
+  backend added March 2026). Ships its own OpenAI- and Ollama-compatible server
+  (`doc/en/api/server/server.md`), not just a library plugged into something else. PyPI ships only
+  one wheel: `manylinux_2_35_x86_64` — confirmed no macOS build, and the README's CUDA/ROCm
+  mentions confirm it needs an NVIDIA or AMD GPU. Never runs on this Mac; would need phase 3
+  Linux+NVIDIA/AMD hardware, same bucket as LMDeploy/FreeToken.
+- **llamafile** (`mozilla-ai/llamafile`) — real and active: 26.9k stars, latest release v0.10.7
+  (5 December 2026), rebuilt from scratch around llama.cpp as a submodule in 2026. Ships as a
+  single Cosmopolitan-libc APE binary that runs unmodified on macOS/Linux/Windows/BSD, with its
+  own `--server`/`--host` flags and an OpenAI-compatible API plus a custom `/v1/systemone`
+  endpoint. No vendor-published checksum file in the release (shakedown would pin its own observed
+  hash, same as it already does for llama.cpp and uv). Functionally this *is* llama.cpp
+  repackaged — building a separate adapter would mostly duplicate the `llama.cpp` adapter already
+  built, for a different distribution format rather than a different engine.
+- **Jan** (`janhq/jan`) — real and very active: 46.8k stars, latest release v0.8.8, genuine macOS
+  universal `.dmg`/`.app.tar.gz`. Local API server (port 1337, `/v1` prefix, OpenAI-compatible) is
+  real and documented, but only as a GUI toggle (Settings → Local API Server) — no documented
+  headless CLI or launch flag was found anywhere in the repo. Same connect-only shape as LM
+  Studio, but with less confidence even than that: there's no observed way to start it
+  programmatically at all, only by hand in the app.
+- **GPT4All** (`nomic-ai/gpt4all`) — real but stale: 77.3k stars (not archived), but the latest
+  desktop release is v3.10.0 from **25 February 2025** — about 22 months old at the time of this
+  research, suggesting the desktop app itself is in very slow or stalled maintenance even though
+  the repo stays open. Its pip package (`gpt4all` 2.8.2) does ship a macOS universal2 wheel, but
+  it's Python bindings for embedding inference in a script, not a standalone server — the only
+  real HTTP server (port 4891, OpenAI-subset API) lives inside the desktop app, behind a GUI
+  toggle only, same as Jan. Lowest-confidence candidate of this batch given the staleness.
+- **text-generation-webui**, now renamed **textgen** (`oobabooga/textgen` — confirmed via a real
+  HTTP redirect from the old `oobabooga/text-generation-webui` URL, not just a claim) — real and
+  active: 47.8k stars, AGPL-3.0, pushed 17 August 2026. The strongest candidate found in this
+  batch: a genuine portable macOS arm64 tarball (`textgen-portable-4.9-macos-arm64.tar.gz`) in its
+  latest release (v4.9), and real, well-documented headless flags confirmed straight from its own
+  `--help` text: `--portable --api --nowebui --api-port <N> --listen-host <host>`, with
+  OpenAI/Anthropic-compatible endpoints over several backends (Transformers, llama.cpp, ExLlamaV2/
+  V3). No vendor-published checksum for the release either (self-pin, same as llamafile). Worth a
+  real build pass if this project wants another cross-backend GGUF/safetensors server beyond
+  llama.cpp/vLLM.
+- **Aphrodite Engine**, renamed **Sonar** (`dphnAI/sonar` — confirmed by following GitHub's own
+  repository-ID redirect from `PygmalionAI/aphrodite-engine`, not a third-party claim) — real and
+  active: 1,921 stars post-rename, AGPL-3.0, pushed 4 December 2026. A vLLM fork that, unlike
+  plain vLLM, **explicitly supports Apple Silicon macOS via a Metal backend**
+  (`install.sh --backend metal`) alongside Linux CUDA/ROCm and Linux Arm64 — the only vLLM-lineage
+  engine found so far with real Mac support. Not on plain PyPI (the `sonar` PyPI package is an
+  unrelated HPC profiling tool); installs via its own `curl | bash` installer into a managed `uv`
+  venv, same install-script complication as Strata/TabbyAPI. `sonar serve <model> --port/--host`,
+  default port 2242, OpenAI-compatible. Interesting enough (real Mac Metal support, explicit
+  backend selection rather than TabbyAPI's opaque auto-detect) to be worth a closer look if this
+  project wants a second vLLM-lineage engine that actually runs here.
+- **MLC-LLM** (`mlc-ai/mlc-llm`) — real and active: 23.5k stars, Apache-2.0, pushed 12 December
+  2026. Ships no real GitHub Releases (one leftover `v0.1.dev0` tag from 2023) — distributed
+  entirely as nightly wheels from its own custom index at `mlc.ai/wheels`, not PyPI. Confirmed a
+  real macOS Apple Silicon arm64 wheel exists there (`mlc_llm_nightly_cpu-...-macosx_*_arm64.whl`
+  — "cpu" is TVM's build-variant naming, not a claim it's CPU-only; Metal is TVM's actual backend
+  for Apple GPUs). `mlc_llm serve <model>`, port 8000 by default, OpenAI-compatible. Pinning would
+  mean locking one exact nightly wheel URL/version rather than a GitHub release tag — doable, just
+  a different shape than every other pinned engine here.
+- **PowerInfer** — the GitHub repo moved during this research (a redirect was hit resolving
+  `SJTU-IPADS/PowerInfer`; not chased further since the next finding made it moot). Its own README
+  says plainly: "Apple M Chips (CPU only) on macOS. (As we do not optimize for Mac, the performance
+  improvement is not significant now.)", and lists "Support Metal for Mac" as an unchecked,
+  unscheduled TODO item. Low priority for a Mac-focused project by the maintainers' own admission.
+- **ipex-llm** (`intel/ipex-llm`) — the GitHub repo is now **archived** (confirmed via the API:
+  `archived: true`), last pushed 28 January 2026. Intel-hardware-specific throughout (CPU/Arc/Flex/
+  Max GPUs, NPUs); no macOS mention anywhere in the README. Dead end for this project, and
+  possibly for the project itself.
+- **ramalama** (`containers/ramalama`) — real and very active: 3,141 stars, MIT, pushed the same
+  day as this research. Ships a genuine macOS installer (`.pkg`) and, more interestingly, an
+  explicitly documented **non-container path on Apple Silicon**: `ramalama serve --runtime=mlx
+  --nocontainer`, which its own `docs/MACOS_INSTALL.md` says needs `brew install mlx-lm` on the
+  host — i.e. on a Mac, RamaLama is a thin CLI wrapper around the *same* `mlx-lm` package
+  shakedown's own `Mlx` adapter already drives directly (and, when it does use a container, wraps
+  llama.cpp or vLLM instead). A RamaLama adapter would mostly be orchestrating engines shakedown
+  already adapts, not adding new inference capability, the same conclusion as llamafile.
+
+**Confidence**: every repo/release/PyPI claim above was checked directly against the GitHub API,
+PyPI's JSON API, or a project's own custom wheel index at the time of writing — not taken from
+search-result summaries alone, several of which (surfaced while researching this) turned out to
+be stale, third-party, or outright wrong (e.g. one source's claim that Aphrodite's rename was
+unconfirmed; it's confirmed here via GitHub's own redirect). None of these are installed, run, or
+verified beyond that — "real and active" here means confirmed to exist and be maintained, not
+confirmed to work as a shakedown engine.

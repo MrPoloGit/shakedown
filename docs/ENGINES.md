@@ -62,21 +62,25 @@ implemented" below.
 | **mlx-serve** | the name asiai's list uses is ambiguous — multiple unrelated projects share it; never pinned down which one was meant |
 | **Janas-LLM, ds4, mlx-flash** | other SSD-streaming/KV-offload engines surveyed alongside Magnitude; not chosen as the first adapter target (Magnitude's cross-platform installer story put it ahead), not a verdict that they're worse |
 
+### Desktop-app and alternative-serving engines (researched 2026-12-21)
+
+Ten names that were only guessed at before now have real findings — verified against the GitHub
+API, PyPI, and each project's own docs, not assumed. Full detail in `docs/PRIOR-ART.md`.
+
+| Engine | Platform/install reality | Verdict |
+|---|---|---|
+| **KTransformers** (`kvcache-ai/ktransformers`) | real, active, 19.8k★; PyPI ships only a `manylinux_x86_64` wheel; needs NVIDIA/AMD GPU | Linux-only, same phase-3 bucket as LMDeploy/FreeToken |
+| **textgen**, formerly text-generation-webui (`oobabooga/textgen`) | real, active, 47.8k★; genuine portable **macOS arm64** tarball; real headless flags (`--portable --api --nowebui --api-port`) | **strongest candidate found** — worth a real build pass |
+| **Sonar**, formerly Aphrodite Engine (`dphnAI/sonar`) | real, active, renamed (confirmed via GitHub's own redirect); explicit **Apple Silicon Metal backend** (`install.sh --backend metal`), unlike plain vLLM | only vLLM-lineage engine with real Mac support found so far — worth a closer look |
+| **MLC-LLM** (`mlc-ai/mlc-llm`) | real, active, 23.5k★; no GitHub Releases, nightly wheels only, from its own index (`mlc.ai/wheels`) — confirmed a real macOS arm64 wheel exists | pinnable (one exact nightly wheel), just a different shape than every other pinned engine here |
+| **llamafile** (`mozilla-ai/llamafile`) | real, active, 26.9k★, rebuilt around llama.cpp in 2026; single cross-platform binary incl. macOS | functionally llama.cpp repackaged — would mostly duplicate the `llama.cpp` adapter |
+| **ramalama** (`containers/ramalama`) | real, very active, 3.1k★; macOS installer; on Apple Silicon can run `--runtime=mlx --nocontainer`, documented to need `brew install mlx-lm` | a thin wrapper around engines already adapted (MLX, llama.cpp, vLLM) — little new capability |
+| **Jan** (`janhq/jan`) | real, very active, 46.8k★; genuine macOS `.dmg`; local server is real but GUI-toggle only, no headless CLI found | same connect-only shape as LM Studio, lower confidence (no programmatic launch at all) |
+| **GPT4All** (`nomic-ai/gpt4all`) | real but stale — latest desktop release is from **Feb 2025** (~22 months old); pip package is Python bindings, not a server | lowest-confidence candidate; desktop app looks stalled |
+| **PowerInfer** | repo moved during this research; its own README: "we do not optimize for Mac... Metal for Mac" is an unchecked TODO | deprioritized by its own maintainers for this exact use case |
+| **ipex-llm** (`intel/ipex-llm`) | repo is now **archived** on GitHub; Intel-hardware-specific, no macOS anywhere | dead end |
+
 ## Not yet researched
 
-Known to exist in the local-inference space; never looked into for this project. Listed here only
-as candidates for a future research pass, not vetted claims:
-
-- **KTransformers** — hybrid CPU/GPU MoE-offload engine (the one DeepSeek-V3/R1 users reach for),
-  same space as Strata/Magnitude but a different design. Probably the most relevant gap given the
-  MoE-engine work already done.
-- **llamafile** (Mozilla) — single-binary llama.cpp distribution; likely mostly redundant with the
-  `llama.cpp` adapter already built.
-- **Jan** — desktop app with a local server; same connect-only shape as LM Studio likely applies.
-- **GPT4All** — desktop app with a local server; same connect-only shape likely applies.
-- **text-generation-webui** (oobabooga) — GUI + API wrapper over several backends.
-- **Aphrodite Engine** — a vLLM fork popular for serving; same NVIDIA-only constraint as vLLM.
-- **MLC-LLM** — Apache TVM-based, has a Metal/WebGPU backend, so potentially Mac-relevant.
-- **PowerInfer** — sparse/power-efficient CPU+GPU inference (academic).
-- **ipex-llm** (Intel) — mostly Intel-hardware-specific.
-- **ramalama** (Red Hat) — container-based model runner wrapping llama.cpp.
+Nothing left from the original candidate list — everything above has now been looked into for
+real. Future names to check as they come up belong here.
