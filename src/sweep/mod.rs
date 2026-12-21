@@ -201,7 +201,7 @@ mod tests {
 
         let gguf = build_quant_specs(&catalog, &config(EngineKind::LlamaCpp, "qwen3-8b")).unwrap();
         let quants: Vec<_> = gguf.iter().map(|s| s.axes.quant).collect();
-        assert_eq!(quants, Quant::ALL.to_vec());
+        assert_eq!(quants, vec![Quant::Bits4, Quant::Bits8, Quant::Bits16]);
     }
 
     #[test]

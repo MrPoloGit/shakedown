@@ -228,8 +228,9 @@ SHA-256 before use.
    num_attention_heads`).
 
 2. **Add a source per format/quant** you want tested (`format`: `gguf` /
-   `mlx` / `safetensors`; `quant`: `4bit` / `8bit` / `16bit`). Multi-file
-   sources (MLX, safetensors, split GGUF) list the rest under `extra_files`.
+   `mlx` / `safetensors`; `quant`: `2bit` / `4bit` / `nvfp4` / `8bit` /
+   `16bit`). Multi-file sources (MLX, safetensors, split GGUF) list the rest
+   under `extra_files`.
 
 3. **Get `revision`/`size_bytes`/`sha256` without downloading the weights** —
    Hugging Face LFS files already carry their SHA-256 as the LFS `oid`:

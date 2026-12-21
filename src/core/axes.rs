@@ -205,14 +205,22 @@ impl fmt::Display for ModelFormat {
     }
 }
 
-/// Weight quantization level, named by nominal bits.
+/// Weight quantization level, named by nominal bits (or, for `nvfp4`, by the
+/// non-integer format itself; every distinct quant a catalog source names
+/// needs its own variant here even when its bit width overlaps another one).
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
 pub enum Quant {
+    /// About 2 bits per weight (IQ2, unsloth UD-Q2_K, ...).
+    #[serde(rename = "2bit")]
+    Bits2,
     /// About 4 bits per weight (Q4_K_M, MLX 4-bit, ...).
     #[serde(rename = "4bit")]
     Bits4,
+    /// NVIDIA's 4-bit floating-point format (distinct from integer 4-bit).
+    #[serde(rename = "nvfp4")]
+    Nvfp4,
     /// About 8 bits per weight (Q8_0, MLX 8-bit, FP8).
     #[serde(rename = "8bit")]
     Bits8,
@@ -223,12 +231,20 @@ pub enum Quant {
 
 impl Quant {
     /// Every quantization level, smallest first.
-    pub const ALL: [Quant; 3] = [Quant::Bits4, Quant::Bits8, Quant::Bits16];
+    pub const ALL: [Quant; 5] = [
+        Quant::Bits2,
+        Quant::Bits4,
+        Quant::Nvfp4,
+        Quant::Bits8,
+        Quant::Bits16,
+    ];
 
     /// The name used in config files and output.
     pub fn as_str(self) -> &'static str {
         match self {
+            Quant::Bits2 => "2bit",
             Quant::Bits4 => "4bit",
+            Quant::Nvfp4 => "nvfp4",
             Quant::Bits8 => "8bit",
             Quant::Bits16 => "16bit",
         }
@@ -237,7 +253,9 @@ impl Quant {
     /// Typical bits per weight including scales; used for size estimates only.
     pub fn bits_per_weight(self) -> f64 {
         match self {
+            Quant::Bits2 => 2.5,
             Quant::Bits4 => 4.5,
+            Quant::Nvfp4 => 4.5,
             Quant::Bits8 => 8.5,
             Quant::Bits16 => 16.0,
         }
@@ -254,10 +272,9 @@ impl FromStr for Quant {
     type Err = CoreError;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        Quant::ALL
-            .into_iter()
-            .find(|q| q.as_str() == input)
-            .ok_or_else(|| CoreError::parse("quant", input, "expected one of 4bit, 8bit, 16bit"))
+        Quant::ALL.into_iter().find(|q| q.as_str() == input).ok_or_else(|| {
+            CoreError::parse("quant", input, "expected one of 2bit, 4bit, nvfp4, 8bit, 16bit")
+        })
     }
 }
 

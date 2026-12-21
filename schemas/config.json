@@ -447,12 +447,22 @@
       ]
     },
     "Quant": {
-      "description": "Weight quantization level, named by nominal bits.",
+      "description": "Weight quantization level, named by nominal bits (or, for `nvfp4`, by the\nnon-integer format itself; every distinct quant a catalog source names\nneeds its own variant here even when its bit width overlaps another one).",
       "oneOf": [
+        {
+          "description": "About 2 bits per weight (IQ2, unsloth UD-Q2_K, ...).",
+          "type": "string",
+          "const": "2bit"
+        },
         {
           "description": "About 4 bits per weight (Q4_K_M, MLX 4-bit, ...).",
           "type": "string",
           "const": "4bit"
+        },
+        {
+          "description": "NVIDIA's 4-bit floating-point format (distinct from integer 4-bit).",
+          "type": "string",
+          "const": "nvfp4"
         },
         {
           "description": "About 8 bits per weight (Q8_0, MLX 8-bit, FP8).",
