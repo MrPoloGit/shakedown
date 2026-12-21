@@ -44,3 +44,22 @@ ollama:
       size_bytes: 193525367
       sha256: 52d17a0e4611b998c30aab437361a93503e0a9d0c9dc89e8f7eec21794aaa042
       binary: ollama
+# Strata's Terminal (control tool, Python + a bundled runtime) plus its Metal
+# engine component (`extra`, kept apart and independently versioned upstream:
+# control 0.2.37, engine 0.1.89). Only macOS is pinned so far — Linux/Windows
+# ship several GPU-specific engine builds (CUDA/HIP/SYCL) this project hasn't
+# picked a variant for yet.
+strata:
+  version: "0.2.37"
+  assets:
+    - platform: macos-aarch64
+      url: https://github.com/Niko1221/Strata/releases/download/v0.2.37/strata-control-0.1.89-macos-arm64.tar.gz
+      size_bytes: 44199146
+      sha256: 242e9c0ccb0b416837ed44018ffc24ae2cfec4ebd1524d67932ce85bb865e2e2
+      binary: bin/strata
+      extra:
+        url: https://github.com/Niko1221/Strata/releases/download/v0.2.37/strata-engine-0.1.89-macos-arm64-metal.tar.gz
+        size_bytes: 3658976
+        sha256: 029aa62e5814db22ce09a678c9bc40fc7aff910b89c52ae61f648ba6cbe8cd82
+        marker: engine-component.json
+        dest: components/engine/metal

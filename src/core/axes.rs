@@ -76,11 +76,18 @@ pub enum EngineKind {
     /// CLI, not a flags-launched binary shakedown can own the lifecycle of.
     #[serde(rename = "magnitude")]
     Magnitude,
+    /// Strata's Terminal (`strata launch`), forked from the same-named
+    /// upstream project: a custom C++/Metal engine for its own documented
+    /// model families, plus a Python control layer. Installed, not
+    /// connect-only: both its control tool and its engine component ship as
+    /// pinned, checksummed, signed archives shakedown can download itself.
+    #[serde(rename = "strata")]
+    Strata,
 }
 
 impl EngineKind {
     /// Every engine, in declaration order.
-    pub const ALL: [EngineKind; 18] = [
+    pub const ALL: [EngineKind; 19] = [
         EngineKind::LlamaCpp,
         EngineKind::Mlx,
         EngineKind::Ollama,
@@ -99,6 +106,7 @@ impl EngineKind {
         EngineKind::TabbyApi,
         EngineKind::FreeToken,
         EngineKind::Magnitude,
+        EngineKind::Strata,
     ];
 
     /// The name used in config files and output.
@@ -122,6 +130,7 @@ impl EngineKind {
             EngineKind::TabbyApi => "tabbyapi",
             EngineKind::FreeToken => "freetoken",
             EngineKind::Magnitude => "magnitude",
+            EngineKind::Strata => "strata",
         }
     }
 
@@ -132,7 +141,8 @@ impl EngineKind {
             | EngineKind::Ollama
             | EngineKind::LmStudio
             | EngineKind::Basalt
-            | EngineKind::Magnitude => ModelFormat::Gguf,
+            | EngineKind::Magnitude
+            | EngineKind::Strata => ModelFormat::Gguf,
             EngineKind::Mlx
             | EngineKind::Mtplx
             | EngineKind::Vmlx
@@ -272,9 +282,16 @@ impl FromStr for Quant {
     type Err = CoreError;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        Quant::ALL.into_iter().find(|q| q.as_str() == input).ok_or_else(|| {
-            CoreError::parse("quant", input, "expected one of 2bit, 4bit, nvfp4, 8bit, 16bit")
-        })
+        Quant::ALL
+            .into_iter()
+            .find(|q| q.as_str() == input)
+            .ok_or_else(|| {
+                CoreError::parse(
+                    "quant",
+                    input,
+                    "expected one of 2bit, 4bit, nvfp4, 8bit, 16bit",
+                )
+            })
     }
 }
 

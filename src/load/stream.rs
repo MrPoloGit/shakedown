@@ -133,6 +133,17 @@ pub fn body(endpoint: &Endpoint, request: &Request, cache_prompt: bool) -> Value
             "stream": true,
             "stream_options": {"include_usage": true},
         }),
+        // Same shape as `MagnitudeChat`'s chat body; the path differs (see
+        // `completions_path`). `extra_body` is how an engine that defaults to
+        // reasoning (Strata) turns it off, same as Magnitude does.
+        Protocol::OpenAiChat => json!({
+            "model": endpoint.model,
+            "messages": [{"role": "user", "content": request.prompt}],
+            "max_tokens": request.max_tokens,
+            "temperature": 0,
+            "stream": true,
+            "stream_options": {"include_usage": true},
+        }),
     };
     if let (Some(Value::Object(extra)), Some(map)) = (&endpoint.extra_body, body.as_object_mut()) {
         map.extend(extra.clone());
@@ -146,6 +157,7 @@ fn completions_path(endpoint: &Endpoint) -> &'static str {
         Protocol::OpenAi => "/v1/completions",
         Protocol::OllamaGenerate => "/api/generate",
         Protocol::MagnitudeChat => "/inference/v1/chat/completions",
+        Protocol::OpenAiChat => "/v1/chat/completions",
     }
 }
 
@@ -230,6 +242,7 @@ fn apply_event(
         Protocol::OpenAi => apply_openai_event(data, at, result),
         Protocol::OllamaGenerate => apply_ollama_event(data, at, result),
         Protocol::MagnitudeChat => apply_openai_chat_event(data, at, result),
+        Protocol::OpenAiChat => apply_openai_chat_event(data, at, result),
     }
 }
 
@@ -385,7 +398,9 @@ impl StreamParser {
     /// A parser for the protocol's stream format.
     pub fn new(protocol: Protocol) -> Self {
         match protocol {
-            Protocol::OpenAi | Protocol::MagnitudeChat => StreamParser::Sse(SseParser::default()),
+            Protocol::OpenAi | Protocol::MagnitudeChat | Protocol::OpenAiChat => {
+                StreamParser::Sse(SseParser::default())
+            }
             Protocol::OllamaGenerate => StreamParser::Lines(String::new()),
         }
     }
@@ -452,6 +467,15 @@ async fn count_from_usage(
             "/prompt_eval_count",
         ),
         Protocol::MagnitudeChat => (
+            json!({
+                "model": endpoint.model,
+                "messages": [{"role": "user", "content": text}],
+                "max_tokens": 1,
+                "temperature": 0,
+            }),
+            "/usage/prompt_tokens",
+        ),
+        Protocol::OpenAiChat => (
             json!({
                 "model": endpoint.model,
                 "messages": [{"role": "user", "content": text}],

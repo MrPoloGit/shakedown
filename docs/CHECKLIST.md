@@ -306,6 +306,60 @@ nothing gets lost. See PRIOR-ART.md for the research behind the engine choices b
       dropped from ~1740ms to ~78ms time-to-first-token with ~1654 of ~1697 prompt tokens reported
       cached; the control sequence stayed flat at ~1740ms throughout with 0-1 cached tokens. Verdict
       correctly said "prefix-cache reuse observed".
+- [x] Strata adapter (installed, not connect-only) — `src/engines/strata.rs`. Researched
+      21 December 2026, user-requested (`Niko1221/Strata`, the project Basalt was forked from —
+      not the unrelated `ro99/strata`). Unlike every connect-only engine added this phase, genuinely
+      installable the same way llama.cpp is: both its Python control tool and its native engine
+      component ship as pinned, checksummed, signed release archives. The two are independently
+      versioned and fetched separately upstream (the control tool documents no download path for
+      its own engine component — "There is no download path" — it only looks for one already
+      present under `$STRATA_COMPONENTS_DIR/engine/<name>/`), so `ReleaseAsset` gained a new
+      optional `extra` field (`src/engines/mod.rs`) for a second checksummed archive extracted into
+      its own subdirectory, handled generically in `src/engines/install.rs` alongside the main one;
+      `Strata::env()` points `STRATA_COMPONENTS_DIR` at the pre-staged layout so `strata launch`
+      never reaches the network. Only macOS (Apple Silicon) is pinned in `engines/releases.yaml` —
+      Linux/Windows ship several GPU-specific engine builds (CUDA 12/13, HIP, SYCL) not yet picked
+      between. Shares llama.cpp's GGUF format/catalog sources (no new catalog entries needed), but
+      Strata's own engine only supports a short, fixed list of model families (see PRIOR-ART.md) —
+      every catalog model today falls outside that list except `inkling-2-mini`. See PRIOR-ART.md
+      for the fuller writeup and what's still unconfirmed.
+      **Real-hardware run, same day**: `shakedown run --engine strata --model inkling-2-mini`
+      surfaced and fixed two real bugs the unit tests couldn't catch, both confirmed against the
+      live server before fixing:
+      1. There is no raw `/v1/completions` path at all (confirmed 404) — only
+         `/v1/chat/completions` exists. Added a new `Protocol::OpenAiChat` variant
+         (`src/engines/mod.rs`/`src/load/stream.rs`), generic chat-completions over SSE, distinct
+         from `MagnitudeChat` since the path differs (`/v1/chat/completions` vs
+         `/inference/v1/chat/completions`).
+      2. Inkling-2-Mini defaults to reasoning on, which burned the whole completion budget as
+         `reasoning_content` with `content` left empty. `extra_body: {"reasoning_effort": "none"}`
+         fixes it — confirmed live, real `content` with `reasoning_tokens: 0`.
+      Also found and fixed a real orphaning bug: `strata launch --no-tui` exits right after
+      starting the real server (by design — "prints the address and returns"), so the process
+      shakedown spawned and killed was never the actual server; the real server, its runtime
+      supervisor, and a watcher script kept running after a "failed"/"cleaned" run. Added
+      `Engine::stop_command()` (`src/engines/mod.rs`, default `None`), run once after the normal
+      process stop in `src/run/attempt.rs`; Strata's implementation runs `strata launch --stop`.
+      After both fixes, the run reached the chat-completions call successfully but then failed
+      with `failed (swapping)` — shakedown's own swap-growth safety check (real swap grew past the
+      256MB threshold during warmup), correctly aborting rather than reporting meaningless numbers.
+      shakedown's own memory predictor estimated only 18.6GB for this run (weights 17.6GB + a small
+      margin) against this Mac mini's 26.8GB GPU limit — predicted to fit comfortably — yet it
+      still swapped for real, meaning Strata's actual resident footprint for this looped-MoE family
+      (expert-routing/profile tables, draft-vocab data, MTP structures — all real files shipped
+      alongside the engine) is materially higher than the naive weights-based estimate, the same
+      kind of predictor gap already flagged for Qwen4-35B-A3B's hybrid attention. Not pushed further
+      (e.g. raising `iogpu.wired_limit_mb`) without the user's explicit go-ahead; a legitimate data
+      point, not a bug to chase blindly. A real orphan-cleanup confirmation came for free: the
+      `stop_command` fix left no leftover `strata`/`serve.server`/runtime-supervisor processes
+      after this failed run, unlike the first (pre-fix) attempt.
+      Still unconfirmed: whether `--context` is per-slot or a shared pool (never reached a context
+      large enough to matter before swapping), the exact model name `/v1/chat/completions` must
+      send (turned out moot — confirmed live that the request's `model` field is ignored), whether
+      the "conversation cache" applies to this path, and its real out-of-memory/swap message text
+      from the engine's own logs (both `engine-stdout.log`/`engine-stderr.log` were empty both
+      times — Strata's detached server doesn't inherit the launching process's stdio at all, so
+      shakedown never captures its logs today; worth a follow-up if a future run needs them).
 
 ### Backlog (blocked on the user, not actionable by shakedown alone)
 
@@ -342,6 +396,16 @@ nothing gets lost. See PRIOR-ART.md for the research behind the engine choices b
       server (default port 5000) and run `shakedown run --engine tabbyapi`. Confirm the "known
       unknowns" from the PRIOR-ART.md writeups (exact `/v1/models` behavior as a readiness signal,
       the `api_server` flag list, `disable_auth` behavior across TabbyAPI versions).
+- [ ] **Strata: real memory footprint vs. this Mac mini's budget.** Real-hardware run done (see
+      above) — the protocol/reasoning/orphan bugs are fixed and confirmed, but the run itself
+      swapped for real on `inkling-2-mini` at 4bit/4k, the smallest config this project tests with,
+      despite shakedown's own predictor estimating a comfortable fit (18.6GB predicted vs. 26.8GB
+      limit). Options, needing the user's call: raise `iogpu.wired_limit_mb` (a system-level sysctl
+      change, not something to do without asking), try a context even smaller than this project's
+      usual floor, or accept that this Mac mini's 32GB isn't enough for this model family under
+      Strata's real overhead and move on. Also worth capturing Strata's own stdout/stderr if a
+      future attempt needs its exact OOM/swap wording — both logs were empty in both runs so far
+      because its detached server doesn't inherit the launching process's stdio.
 
 ---
 

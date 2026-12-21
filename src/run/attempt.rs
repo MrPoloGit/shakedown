@@ -128,6 +128,15 @@ impl Runner<'_> {
             Err(_) => Err(FailureReason::Timeout),
         };
         let stopped = process.stop(self.config.stop_grace).await;
+        let engine = self.engines[engine_index].as_ref();
+        if let Some(args) = engine.stop_command(&launch_spec) {
+            let _ = tokio::process::Command::new(&binary)
+                .args(&args)
+                .envs(engine.env(&launch_spec))
+                .kill_on_drop(true)
+                .output()
+                .await;
+        }
         let metrics = result?;
         self.verify_cleanup(spec, stopped, baseline).await?;
         Ok(metrics)

@@ -15,6 +15,7 @@ pub mod ollama;
 pub mod omlx;
 pub mod process;
 pub mod pyenv;
+pub mod strata;
 pub mod tabbyapi;
 pub mod uv;
 pub mod vllm_mlx;
@@ -66,6 +67,29 @@ pub struct ReleaseAsset {
     pub sha256: String,
     /// Server binary path inside the archive.
     pub binary: String,
+    /// A second, independently versioned archive this platform's build needs
+    /// beside it (Strata's engine component, downloaded apart from its
+    /// Python control tool). `None` for every engine with a single archive.
+    #[serde(default)]
+    pub extra: Option<ExtraAsset>,
+}
+
+/// A second archive installed into its own subdirectory alongside the main
+/// one, for an engine whose binary needs a separate component beside it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExtraAsset {
+    /// Archive URL.
+    pub url: String,
+    /// Archive size.
+    pub size_bytes: u64,
+    /// Archive SHA-256.
+    pub sha256: String,
+    /// File that must exist, relative to `dest`, after extracting; confirms
+    /// the extraction succeeded (and lets a resumed install skip it again).
+    pub marker: String,
+    /// Subdirectory under the install directory to extract this archive into.
+    pub dest: String,
 }
 
 /// A pinned engine version with its per-platform builds.
@@ -180,6 +204,10 @@ pub enum Protocol {
     /// documented, so unlike every other protocol here the prompt goes in as
     /// a chat message and the chat template wraps it.
     MagnitudeChat,
+    /// The standard `POST /v1/chat/completions`, for an engine with no raw
+    /// completions path at all (confirmed live for Strata: `/v1/completions`
+    /// answers 404, only the chat path exists).
+    OpenAiChat,
 }
 
 /// How to talk to a running engine.
@@ -268,6 +296,15 @@ pub trait Engine: Send + Sync {
     }
     /// Command-line arguments for a launch.
     fn args(&self, spec: &LaunchSpec) -> Vec<String>;
+    /// Arguments to run this engine's own binary with, once more, after the
+    /// normal process stop — for an engine whose launch detaches into a
+    /// server shakedown never held the pid of (confirmed live for Strata:
+    /// `strata launch --no-tui` exits right after starting the real server,
+    /// so killing the process shakedown spawned leaves it running). `None`
+    /// for every engine that stays attached as its own server process.
+    fn stop_command(&self, _spec: &LaunchSpec) -> Option<Vec<String>> {
+        None
+    }
     /// The endpoint once launched.
     fn endpoint(&self, spec: &LaunchSpec) -> Endpoint;
     /// Turns logs and exit code into a failure reason after the engine died.
@@ -293,6 +330,7 @@ pub fn adapter(kind: EngineKind) -> Option<Box<dyn Engine>> {
         EngineKind::TabbyApi => Some(Box::new(tabbyapi::TabbyApi::from_env())),
         EngineKind::FreeToken => Some(Box::new(freetoken::FreeToken::from_env())),
         EngineKind::Magnitude => Some(Box::new(magnitude::Magnitude::from_env())),
+        EngineKind::Strata => Some(Box::new(strata::Strata::pinned()?)),
         _ => None,
     }
 }

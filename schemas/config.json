@@ -256,6 +256,11 @@
           "description": "Magnitude, an SSD-streaming server (GPU/RAM/SSD tiered MoE experts).\nConnect-only: a self-updating background service driven by its own\nCLI, not a flags-launched binary shakedown can own the lifecycle of.",
           "type": "string",
           "const": "magnitude"
+        },
+        {
+          "description": "Strata's Terminal (`strata launch`), forked from the same-named\nupstream project: a custom C++/Metal engine for its own documented\nmodel families, plus a Python control layer. Installed, not\nconnect-only: both its control tool and its engine component ship as\npinned, checksummed, signed archives shakedown can download itself.",
+          "type": "string",
+          "const": "strata"
         }
       ]
     },

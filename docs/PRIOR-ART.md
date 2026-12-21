@@ -384,3 +384,74 @@ server, and it's called out in `docs/CHECKLIST.md`'s backlog.
 **Not confirmed** (would need an NVIDIA/AMD box and a running TabbyAPI): the exact `/v1/models`
 response shape, whether `disable_auth` behaves identically across TabbyAPI versions, and whether it
 emits a structured OOM error body.
+
+## Strata (`Niko1221/Strata`, researched 2026-12-21, user-requested)
+
+The project Basalt (above) was forked from. MIT-licensed, cross-platform (Windows/Linux x86-64,
+Apple Silicon macOS, via Metal): a custom C++ engine plus a Python "Terminal" control tool
+(`strata` CLI, `strata launch`), ships both a one-installer desktop app and a terminal-only route.
+Real, active project (a release, v0.2.37/engine 0.1.89, was cut the same day this was researched).
+Supports a short, fixed list of model families with its own packs (NemoChonk-Nano-95B-A7B,
+Qwen4-35B-A3B, Qwen3.8-Flash-Next, Tencent Hy4-Flash, Qwen3.6-35B-A3B/Ornith-1.5, Inkling-2-Mini,
+Ling-3.2-Air) — not a general GGUF-architecture engine like llama.cpp. Note: a second, unrelated
+project also named Strata exists (`ro99/strata`, Apache-2.0, C++20/CUDA); `Niko1221/Strata` is the
+one Basalt's own README names as its fork origin and the one built here.
+
+**Installation**: unlike LM Studio/oMLX/Basalt/TabbyAPI, genuinely installable the way llama.cpp
+is — both pieces ship as pinned, checksummed release archives shakedown downloads and verifies
+itself, never running the vendor's own `install.sh`: `strata-control-<ver>-<platform>.tar.gz` (the
+Python control tool plus a bundled private Python 3.12 runtime; real source, not an opaque binary —
+read start to finish before trusting it) and, separately, `strata-engine-<ver>-<platform>-<backend>
+.tar.gz` (the native engine binary and Metal kernel sources, with its own signed, per-file-hashed
+`engine-component.json` manifest). The two are independently versioned upstream and normally
+fetched separately (the control tool only knows how to *find* an already-present engine component
+under `$STRATA_COMPONENTS_DIR/engine/<name>/`; it documents no download path for it at all — "There
+is no download path" is the engine_component.py docstring's own words). shakedown pre-stages both
+into that exact layout at install time (`src/engines/mod.rs`'s new `ReleaseAsset.extra` field, a
+second checksummed archive extracted into its own subdirectory, handled generically in
+`src/engines/install.rs`) and points `STRATA_COMPONENTS_DIR` at it via `env()`, so `strata launch`
+finds everything already in place and never reaches the network. Only macOS (Apple Silicon) is
+pinned in `engines/releases.yaml` so far — the Linux/Windows releases ship several GPU-specific
+engine builds (CUDA 12/13, multiple HIP targets, SYCL) this project hasn't picked a variant for.
+
+**API**: OpenAI-compatible, but **not** at `/v1/completions` — confirmed live that path answers
+404. Only `/v1/chat/completions` exists, so shakedown sends the prompt as one chat message
+(`Protocol::OpenAiChat`, new, since the path differs from Magnitude's own chat protocol). Also
+confirmed live: the request's `model` field is ignored (the response always names whatever
+`--model-path` actually loaded), and the served model defaults to reasoning on, which burns the
+whole completion budget as `reasoning_content` while `content` stays empty unless the request sets
+`reasoning_effort: "none"` (confirmed fixes it — real `content`, `reasoning_tokens: 0`). Plus an
+Anthropic-compatible route at the server root. `GET /health` and `GET /v1/models` both confirmed
+live. `strata launch --model-path <file> --context <tokens> --port <port> --parallel <n> --vision
+off --no-tui --yes --output json` loads an arbitrary model file directly (bypassing Strata's own
+named "family/model" pack catalog); works as documented. Default port 8080
+(`strata_cli/launch/settings.py`'s `DEFAULT_PORT`), confirmed by example only (shakedown always
+passes its own `--port`).
+
+**A real orphaning bug, found and fixed**: `--no-tui` exits the launched process right after
+starting the real server ("prints the address and returns"), so the process shakedown spawned and
+killed was never the actual server — confirmed live, the real server, its Python runtime
+supervisor, and a watcher script all kept running after a "failed"/"cleaned" run, until killed by
+hand. Fixed with a new `Engine::stop_command()` hook (`src/engines/mod.rs`, default `None`
+everywhere else), run once after the normal process stop in `src/run/attempt.rs`; Strata's
+implementation runs `strata launch --stop`, confirmed to leave no orphans on the next run.
+
+**Real-hardware result**: `shakedown run --engine strata --model inkling-2-mini` (4bit, 4k context,
+the smallest config this project tests with) got through download, install, launch, and — after
+the two protocol fixes above — a real chat-completions call, then failed with `failed (swapping)`:
+shakedown's own swap-growth safety check caught real swap growth past its 256MB threshold during
+warmup and correctly aborted rather than report meaningless numbers. shakedown's own memory
+predictor estimated only 18.6GB (weights 17.6GB plus a small margin) against this Mac mini's
+26.8GB GPU limit — predicted to fit comfortably — yet it still swapped, meaning Strata's real
+resident footprint for this looped-MoE family (expert-routing/profile tables, draft-vocab data, MTP
+structures — all real files shipped with the engine) is materially higher than a naive
+weights-based estimate, the same class of predictor gap already known for Qwen4-35B-A3B's hybrid
+attention. Not pushed further (e.g. raising `iogpu.wired_limit_mb`) without the user's go-ahead — a
+legitimate data point about this model/engine/hardware combination, not a bug.
+
+**Still not confirmed**: whether `--context` is a per-slot or shared-pool budget (the run never got
+far enough past warmup to matter); whether the documented "conversation cache" applies to the chat
+completions path (kept on the conservative `keeps_prompt_cache: true` side); and the engine's own
+out-of-memory/swap wording from its logs — `engine-stdout.log`/`engine-stderr.log` were empty in
+every run so far, because the detached server doesn't inherit the launching process's stdio at all,
+so shakedown never actually captures anything from it today.

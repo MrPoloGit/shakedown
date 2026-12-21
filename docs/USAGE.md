@@ -151,7 +151,7 @@ needs to live in. The project's own `presets/standard.yaml` and
 
 Full list: `llama.cpp`, `mlx`, `ollama`, `vllm`, `sglang`, `lm-studio`,
 `tensorrt-llm`, `ninfer`, `mtplx`, `vmlx`, `vllm-mlx`, `omlx`, `basalt`,
-`max`, `lmdeploy`, `tabbyapi`, `freetoken`, `magnitude`.
+`max`, `lmdeploy`, `tabbyapi`, `freetoken`, `magnitude`, `strata`.
 
 Most of these shakedown installs and launches itself (downloading a pinned
 build, or `pip install`-ing into its own isolated `uv` venv — never touching
